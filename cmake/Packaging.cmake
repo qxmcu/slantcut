@@ -16,10 +16,14 @@ elseif(UNIX AND NOT APPLE)
     # Qt needs these, but desktops do not always have them. Everything else from the
     # system folders is left to the desktop, because graphics drivers depend on it.
     list(APPEND deploy_options
+        # Qt adds only the X11 plugin by default.
+        INCLUDE_PLUGINS qwayland
+        # These are for devices without a desktop.
+        EXCLUDE_PLUGIN_TYPES egldeviceintegrations generic
         POST_INCLUDE_REGEXES
-            "/libxcb-(cursor|icccm|image|keysyms|render-util|util|xkb)\\.so"
-            "/libxkbcommon(-x11)?\\.so"
-            "/libwayland-(cursor|egl)\\.so"
+            "/libxcb-(cursor|icccm|image|keysyms|render-util|util|xkb)[.]so"
+            "/libxkbcommon(-x11)?[.]so"
+            "/libwayland-(cursor|egl)[.]so"
         POST_EXCLUDE_REGEXES "^/lib" "^/usr/lib")
 
     install(FILES "${PROJECT_SOURCE_DIR}/packaging/linux/io.github.qxmcu.slantcut.desktop"

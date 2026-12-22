@@ -1,5 +1,6 @@
 # Ubuntu 22.04 packages needed to build, test and package Slantcut.
 build-essential
+curl
 desktop-file-utils
 file
 libdbus-1-3
