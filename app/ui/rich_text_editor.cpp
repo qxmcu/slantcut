@@ -897,9 +897,9 @@ QMimeData* RichTextEditor::createMimeDataFromSelection() const
 {
     const QJsonArray blocks = m_document->selectedBlocks(textCursor());
     auto* data = new QMimeData;
-    data->setData(clipboardType, QJsonDocument(blocks).toJson(QJsonDocument::Compact));
-    data->setText(adf::plainText(adf::document(blocks)));
-    return data;
+    copied->setData(clipboardType, QJsonDocument(blocks).toJson(QJsonDocument::Compact));
+    copied->setText(adf::plainText(adf::document(blocks)));
+    return copied;
 }
 
 bool RichTextEditor::canInsertFromMimeData(const QMimeData* source) const
