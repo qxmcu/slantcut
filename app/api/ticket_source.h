@@ -7,40 +7,40 @@
 #include <functional>
 
 struct CommentReply {
-    JiraError error;
-    Comment comment;
+    JiraError error = {};
+    Comment comment = {};
 };
 
 struct TicketListReply {
-    JiraError error;
-    QList<TicketSummary> tickets;
+    JiraError error = {};
+    QList<TicketSummary> tickets = {};
     // Jira has more than the app asked for.
     bool hasMore = false;
 };
 
 struct TicketReply {
-    JiraError error;
-    Ticket ticket;
+    JiraError error = {};
+    Ticket ticket = {};
 };
 
 struct SpacesReply {
-    JiraError error;
-    QList<Space> spaces;
+    JiraError error = {};
+    QList<Space> spaces = {};
 };
 
 struct FiltersReply {
-    JiraError error;
-    QList<SavedFilter> filters;
+    JiraError error = {};
+    QList<SavedFilter> filters = {};
 };
 
 struct BoardReply {
-    JiraError error;
-    Board board;
+    JiraError error = {};
+    Board board = {};
 };
 
 struct PersonReply {
-    JiraError error;
-    QString name;
+    JiraError error = {};
+    QString name = {};
 };
 
 struct SaveCommentReply {
@@ -51,8 +51,8 @@ struct SaveCommentReply {
         Failed,
     };
     Result result = Result::Failed;
-    JiraError error;
-    Comment comment;
+    JiraError error = {};
+    Comment comment = {};
 };
 
 struct TicketQuery {

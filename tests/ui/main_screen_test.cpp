@@ -760,6 +760,9 @@ void MainScreenTest::scrollsAWideBoardSideways()
     sample["columns"_L1] = columns;
     m_jira->setTickets(sample);
     openWindow();
+    // The size of the design, also on a computer with a smaller screen.
+    m_window->resize(1440, 960);
+    QTRY_COMPARE(m_window->width(), 1440);
     QVERIFY(click(u"Board"_s));
     const auto* board = m_window->findChild<BoardView*>();
     QTRY_COMPARE(board->board().columns.size(), 6);

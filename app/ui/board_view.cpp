@@ -128,10 +128,10 @@ protected:
         painter.setOpacity(0.9);
         paintCard(painter, QRectF(QPointF(), place.size()), ticket, false);
         painter.end();
-        auto* data = new QMimeData;
-        data->setData(ticketType, ticket.key.toUtf8());
+        auto* carried = new QMimeData;
+        carried->setData(ticketType, ticket.key.toUtf8());
         auto* drag = new QDrag(this);
-        drag->setMimeData(data);
+        drag->setMimeData(carried);
         drag->setPixmap(picture);
         drag->setHotSpot(viewport()->mapFromGlobal(QCursor::pos()) - place.topLeft().toPoint());
         drag->exec(Qt::MoveAction);
