@@ -35,13 +35,6 @@ secrets.*
 *.db
 *.log
 
-# Local notes
-CLAUDE.md
-CLAUDE.local.md
-PLAN.md
-.claude/
-setup-attribution.sh
-
 # System files
 .DS_Store
 Thumbs.db
