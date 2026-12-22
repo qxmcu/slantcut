@@ -35,6 +35,8 @@ private slots:
     void deletesAnUnknownBlockOnlyWhenAskedTwice();
     void typesAfterAMentionAndALink();
     void enterMakesAndLeavesListItems();
+    void checklistLeavesAListInAQuote();
+    void deletingATableKeepsTheFilesBelowApart();
     void enterKeepsNestedItemsBelow();
     void indentsAndOutdentsItems();
     void enterInHeadingQuoteAndCode();
@@ -285,7 +287,9 @@ void RichTextEditorTest::randomEditsStayValidAndUndo()
     RichTextEditor editor;
     QVERIFY(editor.setContent(original));
     QGuiApplication::clipboard()->setText(u"pasted\ntext"_s);
-    QRandomGenerator random(quint32(qHash(name, 7)));
+    // The same edits on every run, so a failure can be repeated. SLANTCUT_EDIT_ROUND tries others.
+    const quint32 round = quint32(qEnvironmentVariableIntValue("SLANTCUT_EDIT_ROUND"));
+    QRandomGenerator random(qChecksum(name.toUtf8()) + (round << 16));
     QStringList steps;
     for (int step = 0; step < 120; ++step) {
         QTextCursor cursor = editor.textCursor();
@@ -499,6 +503,56 @@ void RichTextEditorTest::enterMakesAndLeavesListItems()
     press(editor, Qt::Key_Backspace);
     QCOMPARE(outline(editor.content()),
              u"bulletList(listItem(One)) | Two | bulletList(listItem(Three)) | After"_s);
+}
+
+void RichTextEditorTest::checklistLeavesAListInAQuote()
+{
+    // Jira allows a checklist in a list in a quote, but not straight in the quote.
+    const QJsonObject original = parse(R"({"type":"blockquote","content":[{"type":"bulletList",
+        "content":[{"type":"listItem","content":[
+            {"type":"paragraph","content":[{"type":"text","text":"first"}]},
+            {"type":"taskList","attrs":{"localId":"a"},"content":[
+                {"type":"taskItem","attrs":{"localId":"b","state":"DONE"},
+                 "content":[{"type":"text","text":"task"}]}]}]}]}]})");
+    const QByteArray wanted = R"([{"content":[{"content":[{"text":"first","type":"text"}],)"
+                              R"("type":"paragraph"},{"content":[{"text":"task","type":"text"}],)"
+                              R"("type":"paragraph"}],"type":"blockquote"}])";
+    for (const bool withKey : {true, false}) {
+        RichTextEditor editor;
+        QVERIFY(editor.setContent(original));
+        moveTo(editor, u"first"_s, false);
+        if (withKey)
+            press(editor, Qt::Key_Backspace);
+        else
+            editor.toggleList(u"bulletList"_s);
+        QCOMPARE(problem(editor.content()), QString());
+        QCOMPARE(blocks(editor), wanted);
+        editor.undo();
+        QCOMPARE(editor.content(), original);
+    }
+}
+
+void RichTextEditorTest::deletingATableKeepsTheFilesBelowApart()
+{
+    const QByteArray files = R"({"content":[{"attrs":{"collection":"","id":"a","type":"file"},)"
+                             R"("type":"media"}],"type":"mediaGroup"})";
+    const QJsonObject original = parse(R"({"type":"bulletList","content":[{"type":"listItem",
+        "content":[{"type":"paragraph","content":[{"type":"text","text":"first"}]}]}]},
+        {"type":"table","content":[{"type":"tableRow","content":[{"type":"tableCell",
+        "content":[{"type":"paragraph","content":[{"type":"text","text":"cell"}]}]}]}]},)" +
+                                       files);
+    RichTextEditor editor;
+    QVERIFY(editor.setContent(original));
+    QTextCursor cursor = editor.textCursor();
+    cursor.setPosition(2);
+    cursor.setPosition(editor.document()->lastBlock().position(), QTextCursor::KeepAnchor);
+    editor.setTextCursor(cursor);
+    press(editor, Qt::Key_Delete);
+    QCOMPARE(blocks(editor), R"([{"content":[{"content":[{"content":[{"text":"fi","type":"text"}],)"
+                             R"("type":"paragraph"}],"type":"listItem"}],"type":"bulletList"},)" +
+                                 files + "]");
+    editor.undo();
+    QCOMPARE(editor.content(), original);
 }
 
 void RichTextEditorTest::enterKeepsNestedItemsBelow()

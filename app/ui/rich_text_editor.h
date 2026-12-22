@@ -79,6 +79,10 @@ private:
     bool startsItem(const QTextBlock& block) const;
     QList<QTextBlock> selectedBlocks() const;
 
+    // The first block that can be seen in this part, or something around it.
+    QTextBlock firstPainted(const QRectF& visible) const;
+    // The quote or panel around the block, or 0.
+    int boxAround(const QTextBlock& block) const;
     void paintTable(QPainter& painter, const QTextTable& table) const;
     void paintHighlights(QPainter& painter, const QTextBlock& block) const;
 

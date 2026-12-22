@@ -67,6 +67,9 @@ void RichTextEditor::updateColors()
                 continue;
             // Backgrounds are drawn with rounded corners in paintEvent.
             look.clearBackground();
+            // Most text has the colour of the palette already.
+            if (look.properties().size() == 1 && look.foreground().color() == theme::colors().body)
+                continue;
             QTextCursor cursor(m_document);
             cursor.setPosition(fragment.position());
             cursor.setPosition(fragment.position() + fragment.length(), QTextCursor::KeepAnchor);
@@ -336,7 +339,9 @@ void RichTextEditor::removeSelection(QTextCursor& cursor)
     }
 
     // Keep the break beside a locked block that is not selected, so text never joins it.
-    if (m_document->isLocked(last) && to == last.position())
+    const bool besideLocked = m_document->isLocked(last) && to == last.position();
+    const RichTextDocument::Path lockedPath = m_document->path(last);
+    if (besideLocked)
         --to;
     if (m_document->isLocked(first) && from > first.position())
         ++from;
@@ -357,6 +362,13 @@ void RichTextEditor::removeSelection(QTextCursor& cursor)
     cursor.setPosition(from);
     cursor.setPosition(to, QTextCursor::KeepAnchor);
     cursor.removeSelectedText();
+    if (besideLocked && !cursor.atBlockEnd()) {
+        // A table takes the break after it along when it goes, so the locked block needs a new one.
+        cursor.insertBlock();
+        m_document->setBlock(cursor.block(), lockedPath, 0);
+        cursor.movePosition(QTextCursor::PreviousBlock);
+        cursor.movePosition(QTextCursor::EndOfBlock);
+    }
     const QTextBlock joined = cursor.block();
     if (!keepIsFiller && !m_document->isLocked(joined)) {
         m_document->setBlock(joined, path, lastStaysLocked && firstGoes ? 0 : leafId);
@@ -550,10 +562,31 @@ bool RichTextEditor::liftItem(const QTextBlock& block)
     const bool nested = item >= 3 && adf::type(m_document->node(path[item - 2])) == u"listItem";
     const int parentItem = nested ? path[item - 2] : 0;
 
+    // A checklist may be in a list in a quote, but not straight in the quote. Its tasks become
+    // paragraphs there, and the item stays when one of them cannot be edited.
+    const QString outside =
+        !nested && item >= 2 ? adf::type(m_document->node(path[item - 2])) : u""_s;
+    const bool tasksFit = outside.isEmpty() || adf::fits(outside, u"taskList"_s);
+    const auto isTask = [&](const QTextBlock& part) {
+        const int inside = m_document->path(part).value(item + 1);
+        return adf::type(inside ? m_document->node(inside) : m_document->leaf(part)) == u"taskList";
+    };
+    for (QTextBlock part = block;
+         !tasksFit && part.isValid() && m_document->path(part).value(item) == itemId;
+         part = part.next()) {
+        if (isTask(part) && m_document->isLocked(part))
+            return false;
+    }
+
     // The item and everything inside it move out together.
     QTextBlock b = block;
     for (; b.isValid() && m_document->path(b).value(item) == itemId; b = b.next()) {
         RichTextDocument::Path moved = m_document->path(b);
+        if (!tasksFit && isTask(b)) {
+            m_document->setBlock(b, moved.first(item - 1), 0);
+            setTextFormats(b, m_document->leaf(b));
+            continue;
+        }
         if (nested) {
             moved.remove(item - 2, 2);
         } else {
@@ -1114,6 +1147,32 @@ void RichTextEditor::paintTable(QPainter& painter, const QTextTable& table) cons
     painter.drawPath(outline);
 }
 
+int RichTextEditor::boxAround(const QTextBlock& block) const
+{
+    for (const int id : m_document->path(block)) {
+        const QString kind = adf::type(m_document->node(id));
+        if (kind == u"blockquote" || kind == u"panel")
+            return id;
+    }
+    return 0;
+}
+
+QTextBlock RichTextEditor::firstPainted(const QRectF& visible) const
+{
+    const int position = m_document->documentLayout()->hitTest(visible.topLeft(), Qt::FuzzyHit);
+    QTextBlock block = m_document->findBlock(std::max(position, 0));
+    // The space around the block before can reach into view.
+    if (block.previous().isValid())
+        block = block.previous();
+    if (const QTextTable* table = QTextCursor(block).currentTable())
+        block = m_document->findBlock(table->firstPosition());
+    // A box is drawn as one, from its first block.
+    const int box = boxAround(block);
+    while (box && block.previous().isValid() && boxAround(block.previous()) == box)
+        block = block.previous();
+    return block;
+}
+
 void RichTextEditor::paintEvent(QPaintEvent* event)
 {
     const theme::Colors& colors = theme::colors();
@@ -1149,14 +1208,14 @@ void RichTextEditor::paintEvent(QPaintEvent* event)
     };
 
     QAbstractTextDocumentLayout* layout = m_document->documentLayout();
-    for (QTextBlock block = m_document->begin(); block.isValid(); block = block.next()) {
-        int wanted = 0;
-        for (const int id : m_document->path(block)) {
-            const QString kind = adf::type(m_document->node(id));
-            if (!wanted && (kind == u"blockquote" || kind == u"panel"))
-                wanted = id;
-        }
+    // Long tickets have hundreds of blocks, so only the ones on screen are looked at.
+    for (QTextBlock block = firstPainted(visible); block.isValid(); block = block.next()) {
+        const int wanted = boxAround(block);
         const QRectF area = layout->blockBoundingRect(block);
+        // The cells of a row are beside each other, so only blocks outside tables end the page.
+        if (area.top() > visible.bottom() + 2 * theme::page::boxPadding &&
+            !QTextCursor(block).currentTable())
+            break;
         if (area.intersects(visible))
             paintHighlights(painter, block);
         if (wanted != boxId)

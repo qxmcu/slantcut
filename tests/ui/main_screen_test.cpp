@@ -227,6 +227,14 @@ void MainScreenTest::usesTheBundledFonts()
         QVERIFY2(families.contains(font.family()), qPrintable(font.family()));
         QCOMPARE(QFontInfo(font).family(), font.family());
     }
+    // Half sizes are really drawn as such. Qt alone would round them up.
+    theme::TextStyle half = theme::text::normal;
+    half.size = 13.5;
+    half.spacing = 0;
+    theme::TextStyle twice = half;
+    twice.size = 27;
+    const QString title = u"Refund fails for split shipments"_s;
+    QCOMPARE_LT(std::abs(paint::width(title, half) - paint::width(title, twice) / 2), 0.1);
     // A heavier weight makes the same words wider. It would not if the system ignored weights.
     theme::TextStyle heavy = theme::text::normal;
     heavy.weight = 700;
@@ -589,17 +597,23 @@ void MainScreenTest::changesThemeWithin100Milliseconds()
     useLongTicket();
     openWindow();
     QVERIFY(waitForTicket(u"PAY-2418"_s));
-    // The fastest of a few, because other programs can slow down any one of them.
+    // The first change of a window is the slowest one, and the one people notice. Three windows,
+    // because other programs can slow down any one of them.
     qint64 fastest = std::numeric_limits<qint64>::max();
-    for (int i = 0; i < 6; ++i) {
+    for (int i = 0; i < 3; ++i) {
+        m_window.reset();
+        openWindow();
+        QVERIFY(waitForTicket(u"PAY-2418"_s));
+        QCoreApplication::processEvents();
+        QVERIFY(!theme::isDark());
         QElapsedTimer time;
         time.start();
-        m_window->setTheme(i % 2 ? MainWindow::Theme::Light : MainWindow::Theme::Dark);
+        m_window->setTheme(MainWindow::Theme::Dark);
+        QVERIFY(theme::isDark());
         m_window->repaint();
         const qint64 took = time.elapsed();
-        qInfo("Theme change: %lld ms", took);
+        qInfo("First theme change: %lld ms", took);
         fastest = std::min(fastest, took);
-        QCoreApplication::processEvents();
     }
     QCOMPARE_LT(fastest, 100);
 }
