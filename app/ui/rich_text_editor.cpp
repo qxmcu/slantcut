@@ -896,7 +896,7 @@ void RichTextEditor::removeRow()
 QMimeData* RichTextEditor::createMimeDataFromSelection() const
 {
     const QJsonArray blocks = m_document->selectedBlocks(textCursor());
-    auto* data = new QMimeData;
+    auto* copied = new QMimeData;
     copied->setData(clipboardType, QJsonDocument(blocks).toJson(QJsonDocument::Compact));
     copied->setText(adf::plainText(adf::document(blocks)));
     return copied;
