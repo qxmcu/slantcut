@@ -281,7 +281,7 @@ def samples(me):
             p("Family 👩‍👩‍👧‍👦, flag 🇮🇪, maths 𝑥² ≤ ∞, zero\u200bwidth, no\u00a0break")], {}),
         ("Image between two paragraphs", [p("Before the image."), "IMAGE", p("After the image.")], {"image": True}),
         ("Image inside a table cell and a file group", [
-            table(head("Screen", "Note"), row(cell("IMAGE"), cell("Wrong colour"))), "FILES"], {"image": True}),
+            table(head("Screen", "Note"), row(cell({"type": "IMAGE"}), cell("Wrong colour"))), "FILES"], {"image": True}),
         ("Long mixed description", [
             h(2, "Summary"), p("Search ignores accents, so ", text("Zurich", "code"), " does not find ",
                                text("Zürich", "strong"), "."),
@@ -331,7 +331,7 @@ def attach_image(site, key, uploaded):
 
 def with_images(blocks, media):
     def swap(block):
-        if block == "IMAGE":
+        if block in ("IMAGE", {"type": "IMAGE"}):
             return node("mediaSingle", dict(media), layout="center")
         if block == "FILES":
             return node("mediaGroup", {**media, "attrs": {k: media["attrs"][k] for k in ("id", "type", "collection")}})
@@ -346,7 +346,7 @@ def doc(blocks):
 
 
 def has_image(block):
-    return block in ("IMAGE", "FILES") or isinstance(block, dict) and any(map(has_image, block.get("content", [])))
+    return block in ("IMAGE", "FILES", {"type": "IMAGE"}) or isinstance(block, dict) and any(map(has_image, block.get("content", [])))
 
 
 def existing(site):
