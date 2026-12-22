@@ -13,15 +13,20 @@ try {
     if ($process.MainWindowTitle -ne "Slantcut") { throw "The window did not open" }
     Start-Sleep -Seconds 1
 
-    $folder = Split-Path (Resolve-Path $App)
+    # The app is in "bin", next to the "plugins" folder.
+    $folder = Split-Path (Split-Path (Resolve-Path $App))
     $outside = $process.Modules | Where-Object {
         $_.FileName -notlike "$folder\*" -and $_.FileName -notlike "$env:SystemRoot\*" }
     if ($outside) { throw "Files loaded from outside the app: $($outside.FileName -join ', ')" }
     $runtime = $process.Modules | Where-Object { $_.ModuleName -like "vcruntime140*" }
+    if (-not $runtime -or -not ($process.Modules | Where-Object { $_.ModuleName -eq "Qt6Core.dll" })) {
+        throw "Could not see which files the app loaded"
+    }
     if ($runtime | Where-Object { $_.FileName -notlike "$folder\*" }) {
         throw "The Microsoft runtime came from the system, not from the app"
     }
     Write-Output "Window open: $($process.MainWindowTitle)"
+    Write-Output "Qt and the Microsoft runtime were loaded from the app folder"
 
     Add-Type -AssemblyName System.Windows.Forms, System.Drawing
     $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
