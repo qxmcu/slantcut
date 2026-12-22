@@ -1,0 +1,55 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": { "major": 3, "minor": 25, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "installDir": "${sourceDir}/dist/${presetName}",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+    },
+    {
+      "name": "macos",
+      "inherits": "base",
+      "displayName": "macOS, universal",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Darwin" },
+      "cacheVariables": { "CMAKE_PREFIX_PATH": "$env{HOME}/Qt/6.12.1/macos" }
+    },
+    {
+      "name": "windows",
+      "inherits": "base",
+      "displayName": "Windows x64",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" },
+      "cacheVariables": {
+        "CMAKE_PREFIX_PATH": "$env{USERPROFILE}/Qt/6.12.1/msvc2022_64",
+        "CMAKE_CXX_COMPILER": "cl"
+      }
+    },
+    {
+      "name": "linux",
+      "inherits": "base",
+      "displayName": "Linux x64",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" },
+      "installDir": "${sourceDir}/build/AppDir/usr",
+      "cacheVariables": { "CMAKE_PREFIX_PATH": "$env{HOME}/Qt/6.12.1/gcc_64" }
+    }
+  ],
+  "buildPresets": [
+    { "name": "macos", "configurePreset": "macos" },
+    { "name": "windows", "configurePreset": "windows" },
+    { "name": "linux", "configurePreset": "linux" }
+  ],
+  "testPresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "output": { "verbosity": "verbose", "outputOnFailure": true },
+      "execution": { "noTestsAction": "error" }
+    },
+    { "name": "macos", "inherits": "base", "configurePreset": "macos" },
+    { "name": "windows", "inherits": "base", "configurePreset": "windows" },
+    { "name": "linux", "inherits": "base", "configurePreset": "linux" }
+  ]
+}
