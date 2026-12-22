@@ -853,7 +853,7 @@ void TicketView::arrange()
                                   : theme::page::fieldName;
     const qreal cell = (width - pairs * name) / pairs;
     for (qsizetype i = 0; i < m_fields.size(); ++i) {
-        const qreal x = left + (i % pairs) * (name + cell);
+        const qreal x = left + qreal(i % pairs) * (name + cell);
         const qreal top = y + qreal(i / pairs) * (theme::page::fieldHeight + theme::page::fieldGap);
         m_fields[i].name->place({x, top, name - theme::gap, theme::page::fieldHeight});
         m_fields[i].place({x + name, top, cell, theme::page::fieldHeight});
