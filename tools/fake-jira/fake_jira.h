@@ -30,6 +30,8 @@ public:
     QUrl address() const;
     void setComment(const QString& ticket, const QJsonObject& comment);
     QJsonObject comment(const QString& ticket, const QString& id) const;
+    // "sample" holds "issues", "names", "schema" and "spaces" in the form Jira sends them.
+    void setTickets(const QJsonObject& sample);
     // The next request with this method fails in the given way.
     void failNext(const QByteArray& method, const Failure& failure);
     const QList<Request>& requests() const
@@ -40,10 +42,13 @@ public:
 private:
     void read(QTcpSocket* socket);
     void answer(QTcpSocket* socket, const Request& request);
+    // Empty when the path is not one of the ticket requests.
+    QJsonObject ticketAnswer(const Request& request) const;
     static void send(QTcpSocket* socket, int status, const QByteArray& body,
                      const QByteArray& headers = {});
 
     QHash<QByteArray, QJsonObject> m_comments;
+    QJsonObject m_sample;
     QHash<QByteArray, Failure> m_failures;
     QHash<QTcpSocket*, QByteArray> m_buffers;
     QList<Request> m_requests;

@@ -2,6 +2,7 @@
 
 #include "core/adf_document.h"
 
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
@@ -16,12 +17,6 @@ QString commentPath(const QString& ticket, const QString& id)
     return u"/rest/api/3/issue/%1/comment/%2"_s.arg(
         QString::fromLatin1(QUrl::toPercentEncoding(ticket)),
         QString::fromLatin1(QUrl::toPercentEncoding(id)));
-}
-
-Comment readComment(const QJsonObject& json)
-{
-    return {json["id"_L1].toString(), json["author"_L1].toObject()["displayName"_L1].toString(),
-            json["updated"_L1].toString(), json["body"_L1].toObject()};
 }
 
 // Delivers a reply on the receiver's thread, unless the receiver has been deleted.
@@ -56,13 +51,14 @@ void JiraClient::setTimeout(std::chrono::milliseconds timeout)
 }
 
 void JiraClient::send(const QByteArray& method, const QString& path, const QJsonObject& body,
-                      Handler handler)
+                      Handler handler, const QUrlQuery& query)
 {
     if (!m_network)
         m_network = new QNetworkAccessManager(m_worker);
 
     QUrl address = m_site;
     address.setPath(path, QUrl::TolerantMode);
+    address.setQuery(query);
     QNetworkRequest request(address);
     request.setRawHeader("Authorization", m_authorization);
     request.setRawHeader("Accept", "application/json");
@@ -98,13 +94,82 @@ void JiraClient::send(const QByteArray& method, const QString& path, const QJson
     });
 }
 
+void JiraClient::fetchTickets(const QString& jql, QObject* receiver,
+                              std::function<void(const TicketListReply&)> done)
+{
+    QMetaObject::invokeMethod(m_worker, [this, jql, done = deliver(receiver, std::move(done))] {
+        fetchPage(jql, {}, {}, done);
+    });
+}
+
+void JiraClient::fetchPage(const QString& jql, const QString& page, const TicketListReply& soFar,
+                           std::function<void(const TicketListReply&)> done)
+{
+    constexpr qsizetype mostTickets = 500;
+    QJsonObject request{
+        {u"jql"_s, jql},
+        {u"maxResults"_s, 100},
+        {u"fields"_s, QJsonArray{u"summary"_s, u"status"_s, u"assignee"_s, u"project"_s,
+                                 u"created"_s, u"updated"_s}},
+    };
+    if (!page.isEmpty())
+        request["nextPageToken"_L1] = page;
+    // Sent in the body, so that search words do not end up in the logs of servers on the way.
+    send("POST", u"/rest/api/3/search/jql"_s, request, [=, this](const Reply& reply) {
+        if (reply.error) {
+            done({reply.error, {}, false});
+            return;
+        }
+        TicketListReply all = soFar;
+        for (const QJsonValue& issue : reply.json["issues"_L1].toArray())
+            all.tickets.append(jira::readSummary(issue.toObject()));
+        const QString next = reply.json["nextPageToken"_L1].toString();
+        if (next.isEmpty() || all.tickets.size() >= mostTickets) {
+            all.hasMore = !next.isEmpty();
+            done(all);
+        } else {
+            fetchPage(jql, next, all, done);
+        }
+    });
+}
+
+void JiraClient::fetchTicket(const QString& key, QObject* receiver,
+                             std::function<void(const TicketReply&)> done)
+{
+    QMetaObject::invokeMethod(m_worker, [this, key, done = deliver(receiver, std::move(done))] {
+        send(
+            "GET", u"/rest/api/3/issue/"_s + QString::fromLatin1(QUrl::toPercentEncoding(key)), {},
+            [done](const Reply& reply) {
+                done({reply.error, reply.error ? Ticket() : jira::readTicket(reply.json)});
+            },
+            QUrlQuery{{u"fields"_s, u"*all"_s}, {u"expand"_s, u"names,schema,changelog"_s}});
+    });
+}
+
+void JiraClient::fetchSpaces(QObject* receiver, std::function<void(const SpacesReply&)> done)
+{
+    QMetaObject::invokeMethod(m_worker, [this, done = deliver(receiver, std::move(done))] {
+        send(
+            "GET", u"/rest/api/3/project/search"_s, {},
+            [done](const Reply& reply) {
+                QList<Space> spaces;
+                for (const QJsonValue& value : reply.json["values"_L1].toArray()) {
+                    const QJsonObject space = value.toObject();
+                    spaces.append({space["key"_L1].toString(), space["name"_L1].toString()});
+                }
+                done({reply.error, spaces});
+            },
+            QUrlQuery{{u"orderBy"_s, u"-lastIssueUpdatedTime"_s}, {u"maxResults"_s, u"10"_s}});
+    });
+}
+
 void JiraClient::fetchComment(const QString& ticket, const QString& id, QObject* receiver,
                               std::function<void(const CommentReply&)> done)
 {
     const QString path = commentPath(ticket, id);
     QMetaObject::invokeMethod(m_worker, [this, path, done = deliver(receiver, std::move(done))] {
         send("GET", path, {},
-             [done](const Reply& reply) { done({reply.error, readComment(reply.json)}); });
+             [done](const Reply& reply) { done({reply.error, jira::readComment(reply.json)}); });
     });
 }
 
@@ -121,7 +186,7 @@ void JiraClient::saveComment(const QString& ticket, const Comment& base, const Q
                 done({Result::Failed, now.error, {}});
                 return;
             }
-            const Comment theirs = readComment(now.json);
+            const Comment theirs = jira::readComment(now.json);
             if (!adf::sameContent(theirs.body, base.body)) {
                 done({Result::ChangedInJira, {}, theirs});
                 return;
@@ -145,7 +210,7 @@ void JiraClient::write(const QString& path, const QJsonObject& body,
     using Result = SaveCommentReply::Result;
     send("PUT", path, body, [this, path, body, done](const Reply& reply) {
         if (!reply.error) {
-            done({Result::Saved, {}, readComment(reply.json)});
+            done({Result::Saved, {}, jira::readComment(reply.json)});
             return;
         }
         if (reply.error.kind != JiraError::Kind::Timeout &&
@@ -155,7 +220,7 @@ void JiraClient::write(const QString& path, const QJsonObject& body,
         }
         // The change may have reached Jira before the connection failed.
         send("GET", path, {}, [body, done, error = reply.error](const Reply& now) {
-            const Comment saved = readComment(now.json);
+            const Comment saved = jira::readComment(now.json);
             if (!now.error && adf::sameContent(saved.body, body["body"_L1].toObject()))
                 done({Result::Saved, {}, saved});
             else

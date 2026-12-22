@@ -1,6 +1,7 @@
 #include "fake_jira.h"
 
 #include <QHostAddress>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QTcpSocket>
 #include <QUrl>
@@ -36,6 +37,40 @@ QUrl FakeJira::address() const
 void FakeJira::setComment(const QString& ticket, const QJsonObject& comment)
 {
     m_comments[commentPath(ticket, comment["id"_L1].toString())] = comment;
+}
+
+void FakeJira::setTickets(const QJsonObject& sample)
+{
+    m_sample = sample;
+}
+
+QJsonObject FakeJira::ticketAnswer(const Request& request) const
+{
+    const QByteArray path = request.path.first(
+        request.path.contains('?') ? request.path.indexOf('?') : request.path.size());
+    const QJsonArray issues = m_sample["issues"_L1].toArray();
+    if (path == "/rest/api/3/project/search")
+        return {{u"values"_s, m_sample["spaces"_L1]}, {u"isLast"_s, true}};
+    if (path == "/rest/api/3/search/jql") {
+        // Pages of 100, like Jira. The token is where the next page starts.
+        const int from = request.body["nextPageToken"_L1].toString().toInt();
+        QJsonArray page;
+        for (int i = from; i < std::min(from + 100, int(issues.size())); ++i)
+            page.append(issues[i]);
+        QJsonObject answer{{u"issues"_s, page}, {u"isLast"_s, from + 100 >= issues.size()}};
+        if (from + 100 < issues.size())
+            answer["nextPageToken"_L1] = QString::number(from + 100);
+        return answer;
+    }
+    for (const QJsonValue& value : issues) {
+        QJsonObject issue = value.toObject();
+        if (path != "/rest/api/3/issue/" + issue["key"_L1].toString().toLatin1())
+            continue;
+        issue["names"_L1] = m_sample["names"_L1];
+        issue["schema"_L1] = m_sample["schema"_L1];
+        return issue;
+    }
+    return {};
 }
 
 QJsonObject FakeJira::comment(const QString& ticket, const QString& id) const
@@ -89,6 +124,10 @@ void FakeJira::answer(QTcpSocket* socket, const Request& request)
     }
     if (request.headers.value("authorization").isEmpty()) {
         send(socket, 401, R"({"errorMessages":["Sign in first"]})");
+        return;
+    }
+    if (const QJsonObject reply = ticketAnswer(request); !reply.isEmpty()) {
+        send(socket, 200, QJsonDocument(reply).toJson(QJsonDocument::Compact));
         return;
     }
     const auto found = m_comments.find(request.path);

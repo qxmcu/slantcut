@@ -1,26 +1,38 @@
 #pragma once
 
 #include "api/jira_error.h"
+#include "core/ticket.h"
 
 #include <QJsonObject>
 #include <QObject>
 #include <QThread>
 #include <QUrl>
+#include <QUrlQuery>
 #include <chrono>
 #include <functional>
 
 class QNetworkAccessManager;
 
-struct Comment {
-    QString id;
-    QString author;
-    QString updated;
-    QJsonObject body;
-};
-
 struct CommentReply {
     JiraError error;
     Comment comment;
+};
+
+struct TicketListReply {
+    JiraError error;
+    QList<TicketSummary> tickets;
+    // Jira has more than the app asked for.
+    bool hasMore = false;
+};
+
+struct TicketReply {
+    JiraError error;
+    Ticket ticket;
+};
+
+struct SpacesReply {
+    JiraError error;
+    QList<Space> spaces;
 };
 
 struct SaveCommentReply {
@@ -47,6 +59,14 @@ public:
 
     void setTimeout(std::chrono::milliseconds timeout);
 
+    // Tickets that match a JQL query, at most 500.
+    void fetchTickets(const QString& jql, QObject* receiver,
+                      std::function<void(const TicketListReply&)> done);
+    void fetchTicket(const QString& key, QObject* receiver,
+                     std::function<void(const TicketReply&)> done);
+    // The spaces with the latest activity first.
+    void fetchSpaces(QObject* receiver, std::function<void(const SpacesReply&)> done);
+
     void fetchComment(const QString& ticket, const QString& id, QObject* receiver,
                       std::function<void(const CommentReply&)> done);
     // "base" is the version the user started from.
@@ -62,7 +82,9 @@ private:
 
     // These run on the network thread.
     void send(const QByteArray& method, const QString& path, const QJsonObject& body,
-              Handler handler);
+              Handler handler, const QUrlQuery& query = {});
+    void fetchPage(const QString& jql, const QString& page, const TicketListReply& soFar,
+                   std::function<void(const TicketListReply&)> done);
     void write(const QString& path, const QJsonObject& body,
                std::function<void(const SaveCommentReply&)> done);
 
