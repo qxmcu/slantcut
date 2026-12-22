@@ -18,8 +18,8 @@ public:
     };
     struct Failure {
         int status = 0;
-        QByteArray body;
-        QByteArray retryAfter;
+        QByteArray body = {};
+        QByteArray retryAfter = {};
         bool dropConnection = false;
         // Applies the change but never answers, like a reply lost on the way back.
         bool neverAnswer = false;
