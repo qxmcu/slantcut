@@ -25,7 +25,7 @@ chmod +x "$tools/appimagetool"
 find "$appdir/usr/lib" -maxdepth 1 -type f \( -name 'libxcb-*' -o -name 'libxkb*' -o -name 'libwayland-*' \) \
     -exec patchelf --set-rpath '$ORIGIN' {} +
 
-ln -sf usr/bin/slantcut "$appdir/AppRun"
+install -m 755 packaging/linux/AppRun "$appdir/AppRun"
 ln -sf "usr/share/applications/$id.desktop" "$appdir/$id.desktop"
 ln -sf "usr/share/icons/hicolor/scalable/apps/$id.svg" "$appdir/$id.svg"
 

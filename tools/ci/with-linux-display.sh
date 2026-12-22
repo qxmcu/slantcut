@@ -1,7 +1,10 @@
 #!/bin/bash
-# Runs a command on a virtual X11 or Wayland screen.
-# with-linux-display.sh <x11|wayland> <command...>
-# SCREEN_DISPLAY is the X11 display that shows the result in both cases.
+# Runs a command on a virtual screen.
+# with-linux-display.sh <x11|wayland|wayland-only> <command...>
+#   x11           an X11 screen
+#   wayland       a Wayland screen, with X11 also available as on a normal desktop
+#   wayland-only  a Wayland screen and no X11 server at all
+# SCREEN_DISPLAY is the X11 display to take a screenshot of, when there is one.
 set -euo pipefail
 
 session=$1
@@ -28,28 +31,36 @@ wait_for() {
 export XDG_RUNTIME_DIR="$work/runtime"
 mkdir -m 700 "$XDG_RUNTIME_DIR"
 
-Xvfb :99 -screen 0 1600x1000x24 >"$work/xvfb.log" 2>&1 &
-pids+=($!)
-wait_for /tmp/.X11-unix/X99
-export SCREEN_DISPLAY=:99
+if [ "$session" != wayland-only ]; then
+    Xvfb :99 -screen 0 1600x1000x24 >"$work/xvfb.log" 2>&1 &
+    pids+=($!)
+    wait_for /tmp/.X11-unix/X99
+    export DISPLAY=:99 SCREEN_DISPLAY=:99
+fi
 
 case $session in
 x11)
-    export DISPLAY=:99 XDG_SESSION_TYPE=x11
+    export XDG_SESSION_TYPE=x11
     unset WAYLAND_DISPLAY
     ;;
 wayland)
     # Weston draws into the virtual X11 screen so that a screenshot is possible.
-    # The app itself gets no X11 display, so it cannot fall back to X11.
-    DISPLAY=:99 weston --backend=x11-backend.so --use-pixman --socket=wayland-check \
+    weston --backend=x11-backend.so --use-pixman --socket=wayland-check \
         --width=1500 --height=950 --idle-time=0 >"$work/weston.log" 2>&1 &
     pids+=($!)
     wait_for "$XDG_RUNTIME_DIR/wayland-check"
     export WAYLAND_DISPLAY=wayland-check XDG_SESSION_TYPE=wayland
-    unset DISPLAY
+    ;;
+wayland-only)
+    unset DISPLAY SCREEN_DISPLAY
+    weston --backend=headless-backend.so --socket=wayland-check \
+        --width=1500 --height=950 --idle-time=0 >"$work/weston.log" 2>&1 &
+    pids+=($!)
+    wait_for "$XDG_RUNTIME_DIR/wayland-check"
+    export WAYLAND_DISPLAY=wayland-check XDG_SESSION_TYPE=wayland
     ;;
 *)
-    echo "Use x11 or wayland" >&2
+    echo "Use x11, wayland or wayland-only" >&2
     exit 2
     ;;
 esac

@@ -25,5 +25,6 @@ libxcb-xfixes0
 # Only for the check: virtual screens and screenshots.
 imagemagick
 weston
+procps
 xdotool
 xvfb
