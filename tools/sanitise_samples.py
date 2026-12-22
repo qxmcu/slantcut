@@ -5,6 +5,7 @@
 Only document text and a short list of comment fields are saved. The script stops without
 writing anything if a private value is still present. See make_test_tickets.py for its settings.
 """
+import datetime
 import json
 import os
 import pathlib
@@ -15,6 +16,12 @@ import urllib.parse
 from make_test_tickets import KEY, LABEL, Site
 
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+
+
+def in_utc(time):
+    """Jira answers in the account's time zone, which is private."""
+    moment = datetime.datetime.strptime(time, "%Y-%m-%dT%H:%M:%S.%f%z").astimezone(datetime.timezone.utc)
+    return moment.strftime("%Y-%m-%dT%H:%M:%S.") + f"{moment.microsecond // 1000:03d}+0000"
 
 
 class Sanitiser:
@@ -59,8 +66,8 @@ def main():
             files[f"adf/{name}-comment-{number}.json"] = cleaner.clean(comment["body"])
             if "jira/comment.json" not in files:
                 author = {k: comment["author"][k] for k in ("accountId", "displayName", "active")}
-                files["jira/comment.json"] = {**cleaner.clean({
-                    k: comment[k] for k in ("body", "created", "updated")}),
+                files["jira/comment.json"] = {"body": cleaner.clean(comment["body"]),
+                    "created": in_utc(comment["created"]), "updated": in_utc(comment["updated"]),
                     "id": "10001", "author": cleaner.clean(author)}
     ready = {name: json.dumps(value, indent=2, ensure_ascii=False) + "\n" for name, value in files.items()}
     for name, words in ready.items():
