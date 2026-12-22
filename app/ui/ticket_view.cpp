@@ -7,6 +7,7 @@
 
 #include <QAbstractTextDocumentLayout>
 #include <QButtonGroup>
+#include <QCoreApplication>
 #include <QDesktopServices>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -36,21 +37,40 @@ public:
         setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         viewport()->setMouseTracking(true);
-        connect(document()->documentLayout(), &QAbstractTextDocumentLayout::documentSizeChanged,
-                this, &RichTextView::fitHeight);
-        // The right height from the start, so that the page does not move or cut the text
-        // while Qt arranges it.
-        document()->setTextWidth(parent->width());
-        fitHeight();
+        QSizePolicy policy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+        policy.setHeightForWidth(true);
+        setSizePolicy(policy);
+    }
+
+    // Qt asks for the height while it arranges the page, so that the rows, the page and its
+    // scroll bar always agree on it.
+    int heightForWidth(int width) const override
+    {
+        if (width == m_measuredWidth)
+            return m_measuredHeight;
+        const qreal shownWidth = document()->textWidth();
+        document()->setTextWidth(width);
+        // Qt lays out text in steps and reports the height so far. Asking where the last block
+        // is makes it finish first.
+        const QAbstractTextDocumentLayout* layout = document()->documentLayout();
+        const qreal lastLine = layout->blockBoundingRect(document()->lastBlock()).bottom();
+        m_measuredWidth = width;
+        m_measuredHeight = qCeil(std::max(lastLine, layout->documentSize().height()));
+        document()->setTextWidth(shownWidth);
+        return m_measuredHeight;
+    }
+
+    QSize sizeHint() const override
+    {
+        return {theme::ticketWidth, heightForWidth(theme::ticketWidth)};
+    }
+
+    QSize minimumSizeHint() const override
+    {
+        return {0, 0};
     }
 
 protected:
-    void resizeEvent(QResizeEvent* event) override
-    {
-        RichTextEditor::resizeEvent(event);
-        fitHeight();
-    }
-
     void wheelEvent(QWheelEvent* event) override
     {
         event->ignore();
@@ -80,17 +100,14 @@ protected:
     }
 
 private:
-    void fitHeight()
-    {
-        setFixedHeight(qCeil(document()->size().height()));
-    }
-
     bool isLockedAt(const QPoint& place) const
     {
         return richText()->isLocked(cursorForPosition(place).block());
     }
 
     std::function<void()> m_openInJira;
+    mutable int m_measuredWidth = -1;
+    mutable int m_measuredHeight = 0;
 };
 
 QString longAge(const QDateTime& time)
@@ -464,8 +481,8 @@ void TicketView::show(const Ticket& ticket)
         m_descriptionLayout->addWidget(text);
     }
     m_details->show(ticket);
-    showActivity(isNew ? Activity::Comments : Activity(m_tabs->checkedId()));
     m_stack->setCurrentWidget(m_page);
+    showActivity(isNew ? Activity::Comments : Activity(m_tabs->checkedId()));
     if (isNew)
         m_scroll->ensureVisible(0, 0);
 }
@@ -527,6 +544,20 @@ void TicketView::showActivity(Activity activity)
         connect(more, &QPushButton::clicked, this, &TicketView::openInJira);
         m_activityLayout->addWidget(more, 0, Qt::AlignLeft);
     }
+    settle();
+}
+
+void TicketView::settle()
+{
+    for (QLayout* layout :
+         {static_cast<QLayout*>(m_descriptionLayout), static_cast<QLayout*>(m_activityLayout)}) {
+        for (int i = 0; i < layout->count(); ++i) {
+            // Qt would show new widgets a moment later and leave no room for them until then.
+            if (QWidget* widget = layout->itemAt(i)->widget())
+                widget->show();
+        }
+    }
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
 }
 
 void TicketView::addComment(const Comment& comment)

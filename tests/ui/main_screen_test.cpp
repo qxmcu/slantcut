@@ -414,6 +414,9 @@ int MainScreenTest::wholeTexts() const
         const QTextDocument* words = text->document();
         if (height < words->documentLayout()->blockBoundingRect(words->lastBlock()).bottom())
             return 0;
+        // The row around it must have room for it too.
+        if (!text->parentWidget()->rect().contains(text->geometry()))
+            return 0;
     }
     return seen;
 }
@@ -458,7 +461,7 @@ void MainScreenTest::showsLongTextInFull()
     QVERIFY(waitFor(u"Payments  /  PAY-2418"_s));
     QTRY_COMPARE(wholeTexts(), 4);
     m_window->setTheme(MainWindow::Theme::Dark);
-    QTRY_COMPARE(wholeTexts(), 4);
+    QCOMPARE(wholeTexts(), 4);
     m_window->resize(m_window->minimumSizeHint());
     QTRY_COMPARE(wholeTexts(), 4);
 }
@@ -525,12 +528,16 @@ void MainScreenTest::takesScreenshots()
         for (const auto& [theme, suffix] : {std::pair(MainWindow::Theme::Light, u"light"_s),
                                             {MainWindow::Theme::Dark, u"dark"_s}}) {
             m_window->setTheme(theme);
+            // Whole from the first moment, with no flicker while the page is arranged.
+            if (!ticket()->key().isEmpty())
+                QCOMPARE(wholeTexts(), 4);
             // The system confirms a theme change a moment later. That must not disturb the page.
             QTest::qWait(100);
             if (!ticket()->key().isEmpty())
                 QCOMPARE(wholeTexts(), 4);
             const QPixmap picture = m_window->grab();
             QVERIFY(!picture.isNull());
+            // Taking a picture resizes every text again, like resizing the window does.
             if (!ticket()->key().isEmpty())
                 QCOMPARE(wholeTexts(), 4);
             if (!folder.isEmpty())

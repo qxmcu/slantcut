@@ -88,6 +88,8 @@ private:
 
     void show(const Ticket& ticket);
     void showActivity(Activity activity);
+    // Arranges the page now, so that it is never drawn half finished.
+    void settle();
     void addComment(const Comment& comment);
     void addEntry(const QString& author, const QDateTime& time, const QString& text);
     void editComment(QWidget* row, const Comment& comment);
