@@ -5,6 +5,14 @@ qt_add_library(slantcut_core STATIC
 target_include_directories(slantcut_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(slantcut_core PUBLIC Qt6::Core PRIVATE slantcut_options)
 
+qt_add_library(slantcut_api STATIC
+    api/jira_client.cpp
+    api/jira_client.h
+    api/jira_error.cpp
+    api/jira_error.h
+)
+target_link_libraries(slantcut_api PUBLIC slantcut_core Qt6::Network PRIVATE slantcut_options)
+
 qt_add_library(slantcut_ui STATIC
     ui/main_window.cpp
     ui/main_window.h
@@ -16,9 +24,11 @@ qt_add_library(slantcut_ui STATIC
     ui/rich_text_objects.h
     ui/theme.cpp
     ui/theme.h
+    ui/ticket_view.cpp
+    ui/ticket_view.h
 )
 target_include_directories(slantcut_ui PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(slantcut_ui PUBLIC slantcut_core Qt6::Widgets PRIVATE slantcut_options)
+target_link_libraries(slantcut_ui PUBLIC slantcut_api Qt6::Widgets PRIVATE slantcut_options)
 
 qt_add_executable(slantcut main.cpp)
 target_link_libraries(slantcut PRIVATE slantcut_ui slantcut_options)

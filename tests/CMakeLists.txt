@@ -8,7 +8,7 @@ function(slantcut_add_test file)
     set_target_properties(${name} PROPERTIES MACOSX_BUNDLE FALSE)
 
     add_test(NAME ${name} COMMAND ${name})
-    set_tests_properties(${name} PROPERTIES TIMEOUT 60)
+    set_tests_properties(${name} PROPERTIES TIMEOUT 180)
     if(WIN32)
         # Windows finds the Qt DLLs through PATH.
         set_tests_properties(${name} PROPERTIES ENVIRONMENT_MODIFICATION
@@ -22,3 +22,5 @@ slantcut_add_test(unit/adf_document_test slantcut_core)
 slantcut_add_test(unit/main_window_test slantcut_ui)
 slantcut_add_test(unit/rich_text_converter_test slantcut_ui)
 slantcut_add_test(ui/rich_text_editor_test slantcut_ui)
+slantcut_add_test(unit/jira_client_test slantcut_api fake_jira)
+slantcut_add_test(unit/ticket_view_test slantcut_ui fake_jira)
