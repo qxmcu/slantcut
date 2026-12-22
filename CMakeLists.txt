@@ -11,7 +11,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 # Every system must use the same Qt, so a different version is an error.
-find_package(Qt6 6.12.1 EXACT REQUIRED COMPONENTS Network Test Widgets)
+find_package(Qt6 6.12.1 EXACT REQUIRED COMPONENTS Network Svg Test Widgets)
 qt_standard_project_setup(REQUIRES 6.12)
 
 add_library(slantcut_options INTERFACE)
