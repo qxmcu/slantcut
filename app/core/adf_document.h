@@ -33,4 +33,11 @@ bool isInline(const QString& type);
 // Whether Jira allows this block directly inside that container.
 bool fits(const QString& container, const QString& block);
 
+// Jira allows centred and indented text only outside lists, quotes and panels.
+QJsonObject withoutLayoutMarks(QJsonObject node);
+
+// Whether two versions say the same. Jira fills in the current name of a mentioned person, so a
+// different name for the same account is not a change.
+bool sameContent(const QJsonObject& a, const QJsonObject& b);
+
 } // namespace adf

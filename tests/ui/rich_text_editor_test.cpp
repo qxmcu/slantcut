@@ -7,6 +7,7 @@
 #include <QGuiApplication>
 #include <QJsonDocument>
 #include <QMimeData>
+#include <QRandomGenerator>
 #include <QSignalSpy>
 #include <QTest>
 #include <QTextBlock>
@@ -25,6 +26,8 @@ private slots:
     void structureKeysKeepADocumentJiraAccepts();
     void deletingAnySelectionIsSafe_data();
     void deletingAnySelectionIsSafe();
+    void randomEditsStayValidAndUndo_data();
+    void randomEditsStayValidAndUndo();
     void copyAndPasteOfEverything_data();
     void copyAndPasteOfEverything();
 
@@ -110,6 +113,9 @@ QString RichTextEditorTest::problem(const QJsonObject& node)
         const QJsonObject child = value.toObject();
         if (checked.contains(kind) && !adf::fits(kind, adf::type(child)))
             return adf::type(child) + u" is not allowed in "_s + kind;
+        static const QStringList plainInside{u"listItem"_s, u"blockquote"_s, u"panel"_s};
+        if (plainInside.contains(kind) && adf::withoutLayoutMarks(child) != child)
+            return u"Centred or indented text is not allowed in "_s + kind;
         if (const QString inside = problem(child); !inside.isEmpty())
             return inside;
     }
@@ -265,6 +271,93 @@ void RichTextEditorTest::deletingAnySelectionIsSafe()
             }
         }
     }
+}
+
+void RichTextEditorTest::randomEditsStayValidAndUndo_data()
+{
+    editsOneBlockAndNothingElse_data();
+}
+
+void RichTextEditorTest::randomEditsStayValidAndUndo()
+{
+    QFETCH(QString, name);
+    const QJsonObject original = sample(name);
+    RichTextEditor editor;
+    QVERIFY(editor.setContent(original));
+    QGuiApplication::clipboard()->setText(u"pasted\ntext"_s);
+    QRandomGenerator random(quint32(qHash(name, 7)));
+    QStringList steps;
+    for (int step = 0; step < 120; ++step) {
+        QTextCursor cursor = editor.textCursor();
+        const int end = editor.document()->characterCount() - 1;
+        cursor.setPosition(random.bounded(end + 1));
+        if (random.bounded(3) == 0)
+            cursor.setPosition(std::min(end, cursor.position() + random.bounded(30)),
+                               QTextCursor::KeepAnchor);
+        editor.setTextCursor(cursor);
+        const int action = random.bounded(16);
+        steps.append(QString::number(action));
+        switch (action) {
+        case 0:
+            press(editor, Qt::Key_Return);
+            break;
+        case 1:
+            press(editor, Qt::Key_Backspace);
+            break;
+        case 2:
+            press(editor, Qt::Key_Delete);
+            break;
+        case 3:
+            press(editor, Qt::Key_Tab);
+            break;
+        case 4:
+            press(editor, Qt::Key_Backtab);
+            break;
+        case 5:
+            editor.toggleList(u"bulletList"_s);
+            break;
+        case 6:
+            editor.toggleList(u"orderedList"_s);
+            break;
+        case 7:
+            editor.toggleQuote();
+            break;
+        case 8:
+            editor.toggleCodeBlock();
+            break;
+        case 9:
+            editor.setHeading(random.bounded(4));
+            break;
+        case 10:
+            editor.toggleMark(u"strong"_s);
+            break;
+        case 11:
+            editor.addRowBelow();
+            break;
+        case 12:
+            editor.copy();
+            break;
+        case 13:
+            editor.paste();
+            break;
+        case 14:
+            press(editor, Qt::Key_Return, Qt::ShiftModifier);
+            break;
+        default:
+            QTest::keyClicks(&editor, u"ab"_s);
+            break;
+        }
+        const QJsonObject now = editor.content();
+        const QString wrong = problem(now);
+        QVERIFY2(wrong.isEmpty(), qPrintable(wrong + u" after "_s + steps.join(u' ') +
+                                             QString::fromUtf8(blocks(editor))));
+        // What was saved must open again as the same document.
+        RichTextDocument again;
+        QVERIFY2(again.load(now), qPrintable(steps.join(u' ')));
+    }
+    while (editor.document()->isUndoAvailable())
+        editor.undo();
+    QCOMPARE(editor.content(), original);
 }
 
 void RichTextEditorTest::copyAndPasteOfEverything_data()

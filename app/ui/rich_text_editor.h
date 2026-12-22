@@ -62,6 +62,8 @@ private:
     void joinWithNext(QTextCursor& cursor, const QTextBlock& block);
     void insertLines(QTextCursor& cursor, const QString& text);
     void insertNodes(QTextCursor& cursor, const QJsonArray& nodes);
+    // Puts a block into other containers, without the alignment Jira refuses there.
+    void moveInto(const QTextBlock& block, const RichTextDocument::Path& path, int leafId);
     void changeLeaf(const QTextBlock& block, const QJsonObject& leaf);
     void setTextFormats(const QTextBlock& block, const QJsonObject& leaf);
     void makePlain(const QTextBlock& block, int from);
@@ -74,4 +76,5 @@ private:
 
     RichTextDocument* m_document;
     QJsonObject m_original;
+    bool m_safe = true;
 };

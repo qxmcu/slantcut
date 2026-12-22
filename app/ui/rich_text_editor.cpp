@@ -48,6 +48,7 @@ bool RichTextEditor::setContent(const QJsonObject& document)
 {
     m_original = document;
     const bool safe = m_document->load(document);
+    m_safe = safe;
     setReadOnly(!safe);
     moveCursor(QTextCursor::Start);
     return safe;
@@ -56,7 +57,7 @@ bool RichTextEditor::setContent(const QJsonObject& document)
 QJsonObject RichTextEditor::content() const
 {
     // When the text could not be shown safely, the original is the only correct answer.
-    return isReadOnly() ? m_original : m_document->save();
+    return m_safe ? m_document->save() : m_original;
 }
 
 bool RichTextEditor::isEdited() const
@@ -612,7 +613,7 @@ void RichTextEditor::toggleList(const QString& type)
                 if (!newList)
                     newList = m_document->addNode({{u"type"_s, type}});
                 path += {newList, m_document->addNode({{u"type"_s, u"listItem"_s}})};
-                m_document->setBlock(b, path, kind == u"paragraph" ? m_document->leafId(b) : 0);
+                moveInto(b, path, kind == u"paragraph" ? m_document->leafId(b) : 0);
                 setTextFormats(b, m_document->leaf(b));
             }
         }
@@ -638,7 +639,7 @@ void RichTextEditor::toggleQuote()
                 if (!quote)
                     quote = m_document->addNode({{u"type"_s, u"blockquote"_s}});
                 const bool allowed = adf::fits(u"blockquote"_s, adf::type(m_document->leaf(b)));
-                m_document->setBlock(b, {quote}, allowed ? m_document->leafId(b) : 0);
+                moveInto(b, {quote}, allowed ? m_document->leafId(b) : 0);
                 setTextFormats(b, m_document->leaf(b));
             }
         }
@@ -688,6 +689,14 @@ void RichTextEditor::setTextFormats(const QTextBlock& block, const QJsonObject& 
         cursor.setCharFormat(run.format);
     }
     m_document->setStartFormat(block, leaf);
+}
+
+void RichTextEditor::moveInto(const QTextBlock& block, const RichTextDocument::Path& path,
+                              int leafId)
+{
+    const QJsonObject leaf = m_document->node(leafId);
+    const QJsonObject allowed = adf::withoutLayoutMarks(leaf);
+    m_document->setBlock(block, path, allowed == leaf ? leafId : m_document->addNode(allowed));
 }
 
 void RichTextEditor::changeLeaf(const QTextBlock& block, const QJsonObject& leaf)
@@ -945,10 +954,13 @@ void RichTextEditor::insertLines(QTextCursor& cursor, const QString& text)
 void RichTextEditor::insertNodes(QTextCursor& cursor, const QJsonArray& nodes)
 {
     QJsonArray fresh;
-    for (const QJsonValue& node : nodes)
-        fresh.append(adf::asNewNode(node.toObject()));
-
     const QTextBlock block = cursor.block();
+    const bool inside = !m_document->path(block).isEmpty();
+    for (const QJsonValue& node : nodes) {
+        const QJsonObject copy = adf::asNewNode(node.toObject());
+        fresh.append(inside ? adf::withoutLayoutMarks(copy) : copy);
+    }
+
     const QJsonObject leaf = m_document->leaf(block);
     const QJsonObject only = fresh.first().toObject();
     const bool toCode = adf::type(leaf) == u"codeBlock";

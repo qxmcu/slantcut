@@ -12,6 +12,25 @@ using namespace Qt::StringLiterals;
 namespace adf
 {
 
+namespace
+{
+QJsonObject withoutMentionNames(QJsonObject node)
+{
+    if (type(node) == u"mention") {
+        QJsonObject attrs = node.value("attrs"_L1).toObject();
+        attrs.remove("text"_L1);
+        node["attrs"_L1] = attrs;
+    }
+    if (node.contains("content"_L1)) {
+        QJsonArray children;
+        for (const QJsonValue& child : content(node))
+            children.append(withoutMentionNames(child.toObject()));
+        node["content"_L1] = children;
+    }
+    return node;
+}
+} // namespace
+
 std::optional<QJsonObject> parse(const QByteArray& json)
 {
     const QJsonObject root = QJsonDocument::fromJson(json).object();
@@ -188,6 +207,28 @@ bool fits(const QString& container, const QString& block)
         return !isInline(block) && !parts.contains(block);
     }
     return allowed.value(container).contains(block);
+}
+
+QJsonObject withoutLayoutMarks(QJsonObject node)
+{
+    if (!node.contains("marks"_L1))
+        return node;
+    QJsonArray kept;
+    for (const QJsonValue& mark : node.value("marks"_L1).toArray()) {
+        const QString name = type(mark.toObject());
+        if (name != u"alignment" && name != u"indentation")
+            kept.append(mark);
+    }
+    if (kept.isEmpty())
+        node.remove("marks"_L1);
+    else
+        node["marks"_L1] = kept;
+    return node;
+}
+
+bool sameContent(const QJsonObject& a, const QJsonObject& b)
+{
+    return a == b || withoutMentionNames(a) == withoutMentionNames(b);
 }
 
 } // namespace adf
