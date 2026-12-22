@@ -1,7 +1,6 @@
 #pragma once
 
-#include "api/jira_error.h"
-#include "core/ticket.h"
+#include "api/ticket_source.h"
 
 #include <QJsonObject>
 #include <QObject>
@@ -13,43 +12,9 @@
 
 class QNetworkAccessManager;
 
-struct CommentReply {
-    JiraError error;
-    Comment comment;
-};
-
-struct TicketListReply {
-    JiraError error;
-    QList<TicketSummary> tickets;
-    // Jira has more than the app asked for.
-    bool hasMore = false;
-};
-
-struct TicketReply {
-    JiraError error;
-    Ticket ticket;
-};
-
-struct SpacesReply {
-    JiraError error;
-    QList<Space> spaces;
-};
-
-struct SaveCommentReply {
-    enum class Result {
-        Saved,
-        // Someone changed the comment first. Nothing was sent, and "comment" is their version.
-        ChangedInJira,
-        Failed,
-    };
-    Result result = Result::Failed;
-    JiraError error;
-    Comment comment;
-};
-
 // Talks to one Jira site. Network work and JSON parsing happen on the client's own thread.
 // Each reply is delivered on the thread of its receiver, or dropped if the receiver is gone.
-class JiraClient : public QObject
+class JiraClient : public TicketSource
 {
     Q_OBJECT
 
@@ -59,19 +24,25 @@ public:
 
     void setTimeout(std::chrono::milliseconds timeout);
 
-    // Tickets that match a JQL query, at most 500.
-    void fetchTickets(const QString& jql, QObject* receiver,
-                      std::function<void(const TicketListReply&)> done);
+    void fetchTickets(const TicketQuery& query, QObject* receiver,
+                      std::function<void(const TicketListReply&)> done) override;
     void fetchTicket(const QString& key, QObject* receiver,
-                     std::function<void(const TicketReply&)> done);
-    // The spaces with the latest activity first.
-    void fetchSpaces(QObject* receiver, std::function<void(const SpacesReply&)> done);
+                     std::function<void(const TicketReply&)> done) override;
+    void fetchSpaces(QObject* receiver, std::function<void(const SpacesReply&)> done) override;
+    void fetchFilters(QObject* receiver, std::function<void(const FiltersReply&)> done) override;
+    void fetchBoard(const QString& space, QObject* receiver,
+                    std::function<void(const BoardReply&)> done) override;
+    void fetchBoardId(const QString& space, QObject* receiver,
+                      std::function<void(int)> done) override;
+    void fetchPerson(QObject* receiver, std::function<void(const PersonReply&)> done) override;
+    void saveComment(const QString& ticket, const Comment& base, const QJsonObject& body,
+                     QObject* receiver, std::function<void(const SaveCommentReply&)> done) override;
 
     void fetchComment(const QString& ticket, const QString& id, QObject* receiver,
                       std::function<void(const CommentReply&)> done);
-    // "base" is the version the user started from.
-    void saveComment(const QString& ticket, const Comment& base, const QJsonObject& body,
-                     QObject* receiver, std::function<void(const SaveCommentReply&)> done);
+
+    // The JQL for a list. Empty for starred tickets, which are fetched by key.
+    static QString jql(const TicketQuery& query);
 
 private:
     struct Reply {
@@ -83,6 +54,13 @@ private:
     // These run on the network thread.
     void send(const QByteArray& method, const QString& path, const QJsonObject& body,
               Handler handler, const QUrlQuery& query = {});
+    void fetchStarred(const QStringList& keys, const TicketListReply& soFar,
+                      std::function<void(const TicketListReply&)> done);
+    void findBoard(const QString& space, std::function<void(const BoardReply&)> done);
+    void fetchColumns(Board board, std::function<void(const BoardReply&)> done);
+    void fetchSprint(Board board, std::function<void(const BoardReply&)> done);
+    void fetchBoardTickets(Board board, const QString& path, const QString& page,
+                           std::function<void(const BoardReply&)> done);
     void fetchPage(const QString& jql, const QString& page, const TicketListReply& soFar,
                    std::function<void(const TicketListReply&)> done);
     void write(const QString& path, const QJsonObject& body,

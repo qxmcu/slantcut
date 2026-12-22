@@ -1,23 +1,24 @@
+#include "api/jira_client.h"
 #include "fake_jira.h"
-#include "ui/details_pane.h"
+#include "ui/board_view.h"
 #include "ui/main_window.h"
 #include "ui/navigation_pane.h"
+#include "ui/popup.h"
 #include "ui/rich_text_editor.h"
 #include "ui/theme.h"
 #include "ui/ticket_list_model.h"
 #include "ui/ticket_list_pane.h"
 #include "ui/ticket_view.h"
-#include "ui/top_bar.h"
 
 #include <QAbstractTextDocumentLayout>
 #include <QAction>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFontDatabase>
 #include <QFontInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
-#include <QLabel>
 #include <QLineEdit>
 #include <QListView>
 #include <QPointer>
@@ -83,21 +84,48 @@ private slots:
     void keepsTicketsWhenARefreshFails();
     void saysWhenAListIsEmpty();
     void loadsEveryPage();
-    void saysWhenNotConnected();
+    void startsWithOnboarding();
     void buildsTheTicketOnceForAThemeChange();
     void showsLongTextInFull();
+    void scrollsLongTextWithoutGaps();
+    void changesThemeWithin100Milliseconds();
     void remembersTheLayout();
     void formatsAges();
     void everyControlHasAName();
+    void starsStayOnThisComputer();
+    void opensASavedFilter();
+    void showsTheBoard();
+    void aBoardWithoutSprintsShowsItsTickets();
+    void explainsAMissingBoard_data();
+    void explainsAMissingBoard();
+    void scrollsAWideBoardSideways();
+    void makesJiraAddresses();
     void takesScreenshots();
 
 private:
     void openWindow();
+    void useLongTicket();
     // How many texts are on screen, or 0 if one of them is cut short.
     int wholeTexts() const;
     // New controls appear a moment after they are added.
     bool click(const QString& text) const;
     bool isShown(const QString& words) const;
+    // The ticket with this key is open and drawn.
+    bool waitForTicket(const QString& key)
+    {
+        return QTest::qWaitFor(
+            [&] { return ticket()->key() == key && button(u"More details"_s) != nullptr; });
+    }
+    // The rows of the list, taken from Jira.
+    bool waitForRows(int rows)
+    {
+        return QTest::qWaitFor([&] { return list()->model()->rowCount() == rows; });
+    }
+    QAction* action(const QString& name) const;
+    Popup* popup() const
+    {
+        return m_window->findChild<Popup*>();
+    }
     QPushButton* button(const QString& text) const;
     QListView* list() const
     {
@@ -156,11 +184,12 @@ void MainScreenTest::openWindow()
 
 bool MainScreenTest::isShown(const QString& words) const
 {
-    for (const QLabel* label : m_window->findChildren<QLabel*>()) {
+    for (const Label* label : m_window->findChildren<Label*>()) {
         if (label->isVisible() && label->text().contains(words))
             return true;
     }
-    return false;
+    const auto* notice = m_window->findChild<Notice*>();
+    return notice && notice->isVisible() && notice->text().contains(words);
 }
 
 bool MainScreenTest::click(const QString& text) const
@@ -174,7 +203,16 @@ bool MainScreenTest::click(const QString& text) const
 QPushButton* MainScreenTest::button(const QString& text) const
 {
     for (QPushButton* candidate : m_window->findChildren<QPushButton*>()) {
-        if (candidate->isVisible() && candidate->text() == text)
+        if (candidate->isVisible() && candidate->accessibleName() == text)
+            return candidate;
+    }
+    return nullptr;
+}
+
+QAction* MainScreenTest::action(const QString& name) const
+{
+    for (QAction* candidate : m_window->actions()) {
+        if (candidate->text() == name)
             return candidate;
     }
     return nullptr;
@@ -184,15 +222,17 @@ void MainScreenTest::usesTheBundledFonts()
 {
     openWindow();
     const QStringList families = QFontDatabase::families();
-    for (const QString& family : {u"Inter"_s, u"Geist"_s}) {
-        QVERIFY2(families.contains(family), qPrintable(family));
-        for (const QFont::Weight weight : {QFont::Normal, QFont::Medium, QFont::DemiBold}) {
-            QFont font(family);
-            font.setWeight(weight);
-            QCOMPARE(QFontInfo(font).family(), family);
-            QCOMPARE(QFontInfo(font).weight(), int(weight));
-        }
+    for (const theme::TextStyle& style : {theme::text::normal, theme::text::title}) {
+        const QFont font = theme::font(style);
+        QVERIFY2(families.contains(font.family()), qPrintable(font.family()));
+        QCOMPARE(QFontInfo(font).family(), font.family());
     }
+    // A heavier weight makes the same words wider. It would not if the system ignored weights.
+    theme::TextStyle heavy = theme::text::normal;
+    heavy.weight = 700;
+    const QString words = u"Refund fails for split shipments"_s;
+    QCOMPARE_GT(QFontMetricsF(theme::font(heavy)).horizontalAdvance(words),
+                QFontMetricsF(theme::font(theme::text::normal)).horizontalAdvance(words));
 }
 
 void MainScreenTest::showsTicketsAndTheFirstOne()
@@ -200,82 +240,125 @@ void MainScreenTest::showsTicketsAndTheFirstOne()
     openWindow();
     QVERIFY(waitFor(u"Refund fails when an order has two shipping addresses"_s));
     QCOMPARE(list()->model()->rowCount(), 22);
-    QVERIFY(isShown(u"22 tickets"_s));
-    QVERIFY(isShown(u"Payments  /  PAY-2418"_s));
-    QVERIFY(isShown(u"For you"_s));
+    QVERIFY(isShown(u"22"_s));
+    QVERIFY(isShown(u"Inbox"_s));
+    QCOMPARE(ticket()->key(), u"PAY-2418"_s);
+    // The Inbox asks for what the user has to look at, not for everything.
+    QVERIFY(std::ranges::any_of(m_jira->requests(), [](const FakeJira::Request& request) {
+        const QString jql = request.body["jql"_L1].toString();
+        return jql.contains(u"assignee = currentUser() OR reporter = currentUser()") &&
+               jql.contains(u"statusCategory != Done") && jql.endsWith(u"ORDER BY updated DESC");
+    }));
 }
 
 void MainScreenTest::showsDetailsInOrder()
 {
     openWindow();
-    QVERIFY(waitFor(u"Payments  /  PAY-2418"_s));
-    QStringList names;
-    const auto* details = m_window->findChild<DetailsPane*>();
-    for (const QPushButton* field : details->findChildren<QPushButton*>())
-        names.append(field->accessibleName());
-    const QStringList expected{
-        u"Status: In progress"_s, u"Assignee: Mara Roth"_s,      u"Reporter: Aidan Kerr"_s,
-        u"Priority: High"_s,      u"Sprint: Payments 31"_s,      u"Story point estimate: 3"_s,
-        u"Fix versions: 4.12"_s,  u"Labels: refunds, support"_s, u"Due date: 9 January 2027"_s};
-    QCOMPARE(names, expected);
+    QVERIFY(waitForTicket(u"PAY-2418"_s));
+    for (const QString& name :
+         {u"Status: In progress"_s, u"Assignee: Mara Roth"_s, u"Priority: High"_s})
+        QVERIFY2(button(name), qPrintable(name));
+    QVERIFY(!isShown(u"Reporter"_s));
+    QVERIFY(click(u"More details"_s));
+    QVERIFY(waitFor(u"Reporter"_s));
+    // Read in the order they are on the page, row by row.
+    QList<const Label*> labels;
+    for (const Label* label : ticket()->findChildren<Label*>()) {
+        if (label->isVisible())
+            labels.append(label);
+    }
+    std::ranges::sort(labels, {}, [](const Label* label) {
+        const QPoint place = label->mapToGlobal(QPoint());
+        return std::pair(place.y(), place.x());
+    });
+    QStringList words;
+    for (const Label* label : std::as_const(labels))
+        words.append(label->text());
+    const QStringList expected{u"Status"_s,
+                               u"Assignee"_s,
+                               u"Priority"_s,
+                               u"Sprint"_s,
+                               u"Reporter"_s,
+                               u"Aidan Kerr"_s,
+                               u"Story point estimate"_s,
+                               u"3"_s,
+                               u"Fix versions"_s,
+                               u"4.12"_s,
+                               u"Labels"_s,
+                               u"refunds, support"_s,
+                               u"Due date"_s,
+                               u"9 January 2027"_s};
+    qsizetype from = 0;
+    for (const QString& word : expected) {
+        const qsizetype at = words.indexOf(word, from);
+        QVERIFY2(at >= 0, qPrintable(word + u" is missing from "_s + words.join(u", "_s)));
+        from = at + 1;
+    }
 }
 
 void MainScreenTest::movesWithTheKeyboard()
 {
     openWindow();
-    QVERIFY(waitFor(u"Payments  /  PAY-2418"_s));
+    QVERIFY(waitForTicket(u"PAY-2418"_s));
     QCOMPARE(m_window->focusWidget(), list());
     // Shortcuts work only in the window in front.
     m_window->activateWindow();
     QVERIFY(QTest::qWaitForWindowActive(m_window.get()));
     QTest::keyClick(list(), Qt::Key_J);
-    QVERIFY(waitFor(u"Payments  /  PAY-2417"_s));
+    QVERIFY(waitForTicket(u"PAY-2417"_s));
     QTest::keyClick(m_window.get(), Qt::Key_K);
-    QVERIFY(waitFor(u"Payments  /  PAY-2418"_s));
+    QVERIFY(waitForTicket(u"PAY-2418"_s));
     QTest::keyClick(m_window.get(), Qt::Key_Slash);
-    QCOMPARE(m_window->focusWidget(), m_window->findChild<TopBar*>()->search());
+    QVERIFY(popup());
+    QVERIFY(qobject_cast<QLineEdit*>(m_window->focusWidget()));
 }
 
 void MainScreenTest::typingDoesNotRunShortcuts()
 {
     openWindow();
-    QVERIFY(waitFor(u"Payments  /  PAY-2418"_s));
-    QLineEdit* search = m_window->findChild<TopBar*>()->search();
-    search->setFocus();
-    QTest::keyClicks(search, u"jk"_s);
-    QCOMPARE(search->text(), u"jk"_s);
+    QVERIFY(waitForTicket(u"PAY-2418"_s));
+    m_window->activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(m_window.get()));
+    action(u"Search"_s)->trigger();
+    auto* search = popup()->findChild<QLineEdit*>();
+    QTest::keyClicks(search, u"jkcs"_s);
+    QCOMPARE(search->text(), u"jkcs"_s);
+    QCOMPARE(ticket()->key(), u"PAY-2418"_s);
 }
 
 void MainScreenTest::searchesAndFilters()
 {
     openWindow();
-    QVERIFY(waitFor(u"Payments  /  PAY-2418"_s));
-    QLineEdit* search = m_window->findChild<TopBar*>()->search();
-    search->setText(u"refund order"_s);
-    QCOMPARE(list()->model()->rowCount(), 1);
+    QVERIFY(waitForTicket(u"PAY-2418"_s));
+    action(u"Search"_s)->trigger();
+    QPointer<Popup> open = popup();
+    auto* search = open->findChild<QLineEdit*>();
+    auto* results = open->findChild<ChoiceList*>();
+    QCOMPARE(results->model()->rowCount(), 22);
     search->setText(u"2414"_s);
-    QCOMPARE(list()->model()->rowCount(), 1);
-    search->setText(u"nothing like this"_s);
-    QVERIFY(isShown(u"No matching tickets"_s));
-    QVERIFY(click(u"Show all tickets"_s));
-    QCOMPARE(list()->model()->rowCount(), 22);
-    QVERIFY(search->text().isEmpty());
+    QCOMPARE(results->model()->rowCount(), 1);
+    // Jira is asked as well, for tickets that are not in the list.
+    QTRY_VERIFY(std::ranges::any_of(m_jira->requests(), [](const FakeJira::Request& request) {
+        return request.body["jql"_L1].toString().startsWith(u"summary ~ \"2414*\"");
+    }));
+    // The answer of the test server holds every ticket, whatever was asked.
+    QTRY_COMPARE(results->model()->rowCount(), 22);
+    QTest::keyClick(search, Qt::Key_Return);
+    QTRY_VERIFY(!open);
+    QVERIFY(waitForTicket(u"PAY-2414"_s));
 
-    auto* filter = qobject_cast<TicketListFilter*>(list()->model());
-    filter->setGroup(StatusGroup::Done);
-    QCOMPARE(filter->rowCount(), 4);
-    filter->setGroup({});
-    filter->setSortRole(TicketListModel::NumberRole);
-    QCOMPARE(filter->index(0, 0).data(TicketListModel::KeyRole).toString(), u"PAY-2418"_s);
+    m_window->findChild<TicketListPane*>()->setStatus(u"Done"_s);
+    QCOMPARE(list()->model()->rowCount(), 4);
+    m_window->findChild<TicketListPane*>()->setStatus({});
+    QCOMPARE(list()->model()->rowCount(), 22);
+    action(u"Sort by key"_s)->trigger();
+    QCOMPARE(list()->model()->index(0, 0).data(TicketListModel::KeyRole).toString(), u"PAY-2418"_s);
 }
 
 void MainScreenTest::opensASpace()
 {
     openWindow();
-    auto* navigation = m_window->findChild<NavigationPane*>();
-    QTRY_COMPARE(navigation->findItems(u"Customer portal"_s, Qt::MatchExactly).size(), 1);
-    navigation->setCurrentItem(
-        navigation->findItems(u"Customer portal"_s, Qt::MatchExactly).first());
+    QVERIFY(click(u"Customer portal"_s));
     QVERIFY(isShown(u"Customer portal"_s));
     QTRY_VERIFY(std::ranges::any_of(m_jira->requests(), [](const FakeJira::Request& request) {
         return request.body["jql"_L1].toString().startsWith(u"project = \"PORT\"");
@@ -285,11 +368,14 @@ void MainScreenTest::opensASpace()
 void MainScreenTest::showsHistoryAndWork()
 {
     openWindow();
-    QVERIFY(waitFor(u"Payments  /  PAY-2418"_s));
+    QVERIFY(waitForTicket(u"PAY-2418"_s));
+    QVERIFY(click(u"More details"_s));
     QVERIFY(click(u"History"_s));
     QVERIFY(waitFor(u"Status: To do to In progress"_s));
     QVERIFY(isShown(u"Assignee: None to Mara Roth"_s));
     QVERIFY(!button(u"See all in Jira"_s));
+    QTest::keyClick(popup(), Qt::Key_Escape);
+    QTRY_VERIFY(!popup());
     QVERIFY(click(u"Work log"_s));
     QVERIFY(waitFor(u"2h, Reproduced on staging"_s));
 }
@@ -297,13 +383,16 @@ void MainScreenTest::showsHistoryAndWork()
 void MainScreenTest::limitedCommentsCannotBeEdited()
 {
     openWindow();
-    QVERIFY(waitFor(u"Only some people can see this"_s));
+    QVERIFY(waitForTicket(u"PAY-2418"_s));
     int edits = 0;
-    for (const QPushButton* candidate : ticket()->findChildren<QPushButton*>()) {
-        edits += candidate->isVisibleTo(ticket()) && candidate->text() == u"Edit";
-        QVERIFY(candidate->accessibleName() != u"Edit comment by Aidan Kerr");
+    int limited = 0;
+    for (const QWidget* widget : ticket()->findChildren<QWidget*>()) {
+        edits += widget->accessibleName().startsWith(u"Edit comment by");
+        limited += widget->accessibleName().contains(u"Only some people can see this");
+        QVERIFY(widget->accessibleName() != u"Edit comment by Aidan Kerr");
     }
     QCOMPARE(edits, 2);
+    QCOMPARE(limited, 1);
 }
 
 void MainScreenTest::editsACommentInPlace()
@@ -312,8 +401,8 @@ void MainScreenTest::editsACommentInPlace()
         u"PAY-2418"_s,
         m_sample["issues"_L1][0]["fields"_L1]["comment"_L1]["comments"_L1][2].toObject());
     openWindow();
-    QVERIFY(waitFor(u"Payments  /  PAY-2418"_s));
-    QVERIFY(click(u"Edit"_s));
+    QVERIFY(waitForTicket(u"PAY-2418"_s));
+    QVERIFY(click(u"Edit comment by Mara Roth"_s));
     QVERIFY(ticket()->isEditing());
     auto* editor = ticket()->findChild<CommentEditor*>();
     editor->editor()->moveCursor(QTextCursor::End);
@@ -352,19 +441,16 @@ void MainScreenTest::explainsProblems()
     QCOMPARE(retry != nullptr, canRetry);
     if (retry) {
         retry->click();
-        QVERIFY(waitFor(u"22 tickets"_s));
+        QVERIFY(waitForRows(22));
     }
 }
 
 void MainScreenTest::keepsTicketsWhenARefreshFails()
 {
     openWindow();
-    QVERIFY(waitFor(u"22 tickets"_s));
+    QVERIFY(waitForRows(22));
     m_jira->failNext("POST", {.status = 503});
-    for (QAction* action : m_window->actions()) {
-        if (action->text() == u"Refresh")
-            action->trigger();
-    }
+    action(u"Refresh"_s)->trigger();
     QVERIFY(waitFor(u"Not updated."_s));
     QCOMPARE(list()->model()->rowCount(), 22);
 }
@@ -390,16 +476,17 @@ void MainScreenTest::loadsEveryPage()
     many["issues"_L1] = issues;
     m_jira->setTickets(many);
     openWindow();
-    QVERIFY(waitFor(u"250 tickets"_s));
+    QVERIFY(waitForRows(250));
     QCOMPARE(list()->model()->rowCount(), 250);
 }
 
-void MainScreenTest::saysWhenNotConnected()
+void MainScreenTest::startsWithOnboarding()
 {
     m_window = std::make_unique<MainWindow>();
     m_window->show();
-    QVERIFY(isShown(u"Not connected to Jira"_s));
-    QVERIFY(!button(u"Create"_s)->isEnabled());
+    QVERIFY(button(u"Connect Jira"_s));
+    QVERIFY(button(u"Try with sample tickets"_s));
+    QVERIFY(!action(u"Create"_s)->isEnabled());
 }
 
 int MainScreenTest::wholeTexts() const
@@ -424,7 +511,7 @@ int MainScreenTest::wholeTexts() const
 void MainScreenTest::buildsTheTicketOnceForAThemeChange()
 {
     openWindow();
-    QVERIFY(waitFor(u"Payments  /  PAY-2418"_s));
+    QVERIFY(waitForTicket(u"PAY-2418"_s));
     m_window->setTheme(MainWindow::Theme::Dark);
     QTRY_COMPARE(wholeTexts(), 4);
     QPointer<RichTextEditor> text;
@@ -439,7 +526,8 @@ void MainScreenTest::buildsTheTicketOnceForAThemeChange()
     QVERIFY(text);
 }
 
-void MainScreenTest::showsLongTextInFull()
+// About 400 blocks of text, lists and tables.
+void MainScreenTest::useLongTicket()
 {
     QJsonObject sample = m_sample;
     QJsonArray issues = sample["issues"_L1].toArray();
@@ -456,33 +544,77 @@ void MainScreenTest::showsLongTextInFull()
     issues[0] = issue;
     sample["issues"_L1] = issues;
     m_jira->setTickets(sample);
+}
 
+void MainScreenTest::showsLongTextInFull()
+{
+    useLongTicket();
     openWindow();
-    QVERIFY(waitFor(u"Payments  /  PAY-2418"_s));
+    QVERIFY(waitForTicket(u"PAY-2418"_s));
     QTRY_COMPARE(wholeTexts(), 4);
     m_window->setTheme(MainWindow::Theme::Dark);
     QCOMPARE(wholeTexts(), 4);
-    m_window->resize(m_window->minimumSizeHint());
+    m_window->resize(m_window->minimumSize());
     QTRY_COMPARE(wholeTexts(), 4);
+}
+
+void MainScreenTest::scrollsLongTextWithoutGaps()
+{
+    useLongTicket();
+    openWindow();
+    QVERIFY(waitForTicket(u"PAY-2418"_s));
+    const auto* page = ticket()->findChild<QScrollArea*>();
+    QScrollBar* bar = page->verticalScrollBar();
+    QCOMPARE_GT(bar->maximum(), 5000);
+    for (const RichTextEditor* text : ticket()->findChildren<RichTextEditor*>()) {
+        // The page scrolls. A text that scrolled inside it would hide its own first lines.
+        QCOMPARE(text->verticalScrollBar()->maximum(), 0);
+    }
+    // Every part of the page has something on it, so nothing is left undrawn on the way down.
+    for (int y = 0; y < bar->maximum(); y += page->viewport()->height()) {
+        bar->setValue(y);
+        const QImage picture = page->viewport()->grab().toImage();
+        const QRgb paper = picture.pixel(0, 0);
+        bool hasInk = false;
+        for (int row = 0; row < picture.height() && !hasInk; ++row) {
+            for (int column = 0; column < picture.width() && !hasInk; ++column)
+                hasInk = picture.pixel(column, row) != paper;
+        }
+        QVERIFY2(hasInk, qPrintable(u"Nothing at %1"_s.arg(y)));
+    }
+}
+
+void MainScreenTest::changesThemeWithin100Milliseconds()
+{
+    useLongTicket();
+    openWindow();
+    QVERIFY(waitForTicket(u"PAY-2418"_s));
+    // The fastest of a few, because other programs can slow down any one of them.
+    qint64 fastest = std::numeric_limits<qint64>::max();
+    for (int i = 0; i < 6; ++i) {
+        QElapsedTimer time;
+        time.start();
+        m_window->setTheme(i % 2 ? MainWindow::Theme::Light : MainWindow::Theme::Dark);
+        m_window->repaint();
+        const qint64 took = time.elapsed();
+        qInfo("Theme change: %lld ms", took);
+        fastest = std::min(fastest, took);
+        QCoreApplication::processEvents();
+    }
+    QCOMPARE_LT(fastest, 100);
 }
 
 void MainScreenTest::remembersTheLayout()
 {
     openWindow();
-    const auto showList = [&] {
-        for (QAction* action : m_window->actions()) {
-            if (action->text() == u"Show ticket list")
-                return action;
-        }
-        return static_cast<QAction*>(nullptr);
-    };
     m_window->setTheme(MainWindow::Theme::Dark);
-    showList()->trigger();
-    QVERIFY(!m_window->findChild<TicketListPane*>()->isVisible());
+    QVERIFY(m_window->findChild<NavigationPane*>()->isVisible());
+    action(u"Show or hide navigation"_s)->trigger();
+    QVERIFY(!m_window->findChild<NavigationPane*>()->isVisible());
     m_window->close();
     m_window = std::make_unique<MainWindow>(m_client.get(), m_jira->address());
     m_window->show();
-    QVERIFY(!m_window->findChild<TicketListPane*>()->isVisible());
+    QVERIFY(!m_window->findChild<NavigationPane*>()->isVisible());
     QVERIFY(theme::isDark());
 }
 
@@ -500,14 +632,14 @@ void MainScreenTest::formatsAges()
     QCOMPARE(age(2 * 24 * 60), u"Sun"_s);
     QCOMPARE(age(20 * 24 * 60), u"2 Dec"_s);
     QCOMPARE(age(400 * 24 * 60), u"17 Nov 2025"_s);
-    QCOMPARE(TicketListModel::initials(u"Mara van Roth"_s), u"MR"_s);
-    QCOMPARE(TicketListModel::initials({}), QString());
+    QCOMPARE(paint::initials(u"Mara van Roth"_s), u"MR"_s);
+    QCOMPARE(paint::initials({}), QString());
 }
 
 void MainScreenTest::everyControlHasAName()
 {
     openWindow();
-    QVERIFY(waitFor(u"Payments  /  PAY-2418"_s));
+    QVERIFY(waitForTicket(u"PAY-2418"_s));
     for (const QWidget* widget : m_window->findChildren<QWidget*>()) {
         if (!widget->isVisible() || !(widget->focusPolicy() & Qt::TabFocus) ||
             qobject_cast<const QScrollArea*>(widget))
@@ -517,6 +649,127 @@ void MainScreenTest::everyControlHasAName()
                      (pushButton && !pushButton->text().isEmpty()),
                  widget->metaObject()->className());
     }
+}
+
+void MainScreenTest::starsStayOnThisComputer()
+{
+    openWindow();
+    QVERIFY(waitForTicket(u"PAY-2418"_s));
+    QVERIFY(click(u"Star issue"_s));
+    QVERIFY(click(u"Starred"_s));
+    QVERIFY(waitForRows(1));
+    for (const FakeJira::Request& request : m_jira->requests())
+        QVERIFY(request.method == "GET" || request.path.endsWith("/search/jql") ||
+                request.path.endsWith("/bulkfetch"));
+
+    // It is still there after a restart, and a second click takes it away.
+    m_window.reset();
+    openWindow();
+    QVERIFY(click(u"Starred"_s));
+    QVERIFY(waitForRows(1));
+    action(u"Star or unstar ticket"_s)->trigger();
+    QVERIFY(waitFor(u"No starred tickets"_s));
+}
+
+void MainScreenTest::opensASavedFilter()
+{
+    openWindow();
+    QVERIFY(click(u"High priority"_s));
+    QTRY_VERIFY(std::ranges::any_of(m_jira->requests(), [](const FakeJira::Request& request) {
+        return request.body["jql"_L1].toString() == u"priority = High";
+    }));
+}
+
+void MainScreenTest::showsTheBoard()
+{
+    openWindow();
+    QVERIFY(click(u"Board"_s));
+    const auto* board = m_window->findChild<BoardView*>();
+    QTRY_COMPARE(board->board().columns.size(), 4);
+    QCOMPARE(board->board().sprint, u"Payments 31"_s);
+    QCOMPARE(board->board().start, QDate(2026, 12, 14));
+    QCOMPARE(board->board().columns[2].group, StatusGroup::InProgress);
+    const QMap<QString, int> expected{
+        {u"To do"_s, 9}, {u"In progress"_s, 6}, {u"In review"_s, 3}, {u"Done"_s, 4}};
+    int found = 0;
+    for (const QListView* lane : board->findChildren<QListView*>()) {
+        QCOMPARE(lane->model()->rowCount(), expected.value(lane->accessibleName(), -1));
+        // Cards of a real site cannot be moved here yet, so they must not look as if they could.
+        QVERIFY(!lane->dragEnabled());
+        ++found;
+    }
+    QCOMPARE(found, 4);
+}
+
+void MainScreenTest::aBoardWithoutSprintsShowsItsTickets()
+{
+    m_sample["boards"_L1] =
+        QJsonArray{QJsonObject{{u"id"_s, 7}, {u"name"_s, u"Support"_s}, {u"type"_s, u"kanban"_s}}};
+    m_jira->setTickets(m_sample);
+    m_sample.remove("boards"_L1);
+    openWindow();
+    QVERIFY(click(u"Board"_s));
+    const auto* board = m_window->findChild<BoardView*>();
+    QTRY_COMPARE(board->board().tickets.size(), 22);
+    QVERIFY(board->board().sprint.isEmpty());
+}
+
+void MainScreenTest::explainsAMissingBoard_data()
+{
+    QTest::addColumn<QString>("part");
+    QTest::addColumn<QString>("words");
+    QTest::newRow("no board") << u"boards"_s << u"No board yet"_s;
+    QTest::newRow("no sprint") << u"sprints"_s << u"No sprint is running"_s;
+}
+
+void MainScreenTest::explainsAMissingBoard()
+{
+    QFETCH(QString, part);
+    QFETCH(QString, words);
+    QJsonObject sample = m_sample;
+    sample[part] = QJsonArray();
+    m_jira->setTickets(sample);
+    openWindow();
+    QVERIFY(click(u"Board"_s));
+    QVERIFY(waitFor(words));
+    QVERIFY(button(u"Open Jira"_s));
+}
+
+void MainScreenTest::scrollsAWideBoardSideways()
+{
+    QJsonObject sample = m_sample;
+    QJsonArray columns;
+    for (int i = 1; i <= 6; ++i)
+        columns.append(
+            QJsonObject{{u"name"_s, u"Column %1"_s.arg(i)},
+                        {u"statuses"_s, QJsonArray{QJsonObject{{u"id"_s, QString::number(i)}}}}});
+    sample["columns"_L1] = columns;
+    m_jira->setTickets(sample);
+    openWindow();
+    QVERIFY(click(u"Board"_s));
+    const auto* board = m_window->findChild<BoardView*>();
+    QTRY_COMPARE(board->board().columns.size(), 6);
+    const auto* area = board->findChild<QScrollArea*>();
+    QTRY_VERIFY(area->horizontalScrollBar()->maximum() > 0);
+    // Four columns fill the window. The others are reached by scrolling.
+    int whole = 0;
+    for (const QListView* lane : board->findChildren<QListView*>()) {
+        const int right = lane->mapTo(area->viewport(), QPoint(lane->width(), 0)).x();
+        whole += right <= area->viewport()->width();
+    }
+    QCOMPARE(whole, 4);
+}
+
+void MainScreenTest::makesJiraAddresses()
+{
+    Page page{.kind = Page::Kind::Backlog, .name = {}, .space = {u"PAY"_s, u"Payments"_s}};
+    QCOMPARE(MainWindow::jiraPath(page, 3), u"/jira/software/c/projects/PAY/boards/3/backlog"_s);
+    page.kind = Page::Kind::Reports;
+    QCOMPARE(MainWindow::jiraPath(page, 3), u"/jira/software/c/projects/PAY/boards/3/reports"_s);
+    page.space.isTeamManaged = true;
+    QCOMPARE(MainWindow::jiraPath(page, 3), u"/jira/software/projects/PAY/boards/3/reports"_s);
+    // Without a board the space itself is the closest page.
+    QCOMPARE(MainWindow::jiraPath(page, 0), u"/browse/PAY"_s);
 }
 
 void MainScreenTest::takesScreenshots()
@@ -545,7 +798,7 @@ void MainScreenTest::takesScreenshots()
         }
     };
     openWindow();
-    QVERIFY(waitFor(u"Payments  /  PAY-2418"_s));
+    QVERIFY(waitForTicket(u"PAY-2418"_s));
     save(u"main"_s);
     m_window.reset();
 

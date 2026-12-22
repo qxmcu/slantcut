@@ -21,10 +21,15 @@ public:
     {
         return m_document->lockedParts();
     }
+    // Applies the colours of the theme without arranging the text again.
+    void updateColors();
     RichTextDocument* richText() const
     {
         return m_document;
     }
+
+    // The address of the link in the selected text, if any.
+    QString linkAtSelection() const;
 
 public slots:
     void toggleMark(const QString& type);
@@ -74,7 +79,11 @@ private:
     bool startsItem(const QTextBlock& block) const;
     QList<QTextBlock> selectedBlocks() const;
 
+    void paintTable(QPainter& painter, const QTextTable& table) const;
+    void paintHighlights(QPainter& painter, const QTextBlock& block) const;
+
     RichTextDocument* m_document;
     QJsonObject m_original;
     bool m_safe = true;
+    bool m_isColoring = false;
 };

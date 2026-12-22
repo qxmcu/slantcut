@@ -1,8 +1,8 @@
 #include "ui/rich_text_converter.h"
 
 #include "core/adf_document.h"
+#include "ui/painting.h"
 #include "ui/rich_text_objects.h"
-#include "ui/theme.h"
 
 #include <QAbstractTextDocumentLayout>
 #include <QJsonDocument>
@@ -60,6 +60,15 @@ int span(const QJsonObject& cell, QLatin1StringView name)
     return cell["attrs"_L1].toObject()[name].toInt(1);
 }
 
+void setCellPadding(QTextTableCellFormat& format, bool isFirstRow)
+{
+    format.setLeftPadding(theme::page::cellPaddingX);
+    format.setRightPadding(theme::page::cellPaddingX);
+    // Every row but the first has a line above it.
+    format.setTopPadding(theme::page::cellPaddingY + (isFirstRow ? 0 : 1));
+    format.setBottomPadding(theme::page::cellPaddingY);
+}
+
 QJsonObject normalisedNode(const QJsonObject& node)
 {
     const QString kind = adf::type(node);
@@ -80,12 +89,87 @@ RichTextDocument::RichTextDocument(QObject* parent) : QTextDocument(parent)
 {
     // Number 0 means "a new paragraph", so real records start at 1.
     m_nodes.append(emptyParagraph);
-    setDefaultFont(theme::bodyFont());
+    setDefaultFont(theme::font(m_style));
     setDocumentMargin(0);
-    setIndentWidth(theme::space24);
+    setIndentWidth(theme::page::listIndent);
     auto* objects = new RichTextObjects(this);
     documentLayout()->registerHandler(InlineObject, objects);
     documentLayout()->registerHandler(LockedObject, objects);
+}
+
+void RichTextDocument::setLook(const theme::TextStyle& style, qreal margin)
+{
+    m_style = style;
+    m_margin = margin;
+    setDefaultFont(theme::font(style));
+}
+
+void RichTextDocument::setForReading()
+{
+    m_isForReading = true;
+}
+
+bool RichTextDocument::hasTextLines(const QTextBlock& block) const
+{
+    if (!block.isValid() || isFiller(block) || isLocked(block) || place(block) != Place::Text)
+        return false;
+    const QString kind = adf::type(leaf(block));
+    return kind != u"heading" && kind != u"codeBlock";
+}
+
+qreal RichTextDocument::lineShift() const
+{
+    // Qt puts the words so that four fifths of the line are above their base line.
+    const QFontMetricsF metrics(theme::font(m_style));
+    const qreal height = m_style.size * theme::paragraphLine;
+    return height * 0.8 - metrics.ascent() - (height - metrics.height()) / 2;
+}
+
+qreal RichTextDocument::spaceAbove() const
+{
+    // Qt leaves out the space above the first block.
+    return begin().blockFormat().topMargin();
+}
+
+qreal RichTextDocument::contentHeight() const
+{
+    const QAbstractTextDocumentLayout* layout = documentLayout();
+    const QTextBlock last = lastBlock();
+    // Qt lays out text in steps. Asking where the last block is makes it finish first.
+    const qreal bottom = layout->blockBoundingRect(last).bottom();
+    qreal height = bottom - rootFrame()->frameFormat().topMargin();
+    if (isFiller(last) && m_isForReading) {
+        const QTextTable* table = QTextCursor(last.previous()).currentTable();
+        if (!table)
+            return height;
+        return tableBottom(*table) - rootFrame()->frameFormat().topMargin();
+    }
+    if (hasTextLines(last)) {
+        const QTextLayout* words = last.layout();
+        const qreal line = words->lineAt(words->lineCount() - 1).height();
+        height += m_style.size * theme::paragraphLine - line + lineShift();
+    }
+    return height;
+}
+
+qreal RichTextDocument::tableBottom(const QTextTable& table) const
+{
+    // Qt's own size for a table is up to two pixels too large.
+    qreal bottom = 0;
+    for (int c = 0; c < table.columns(); ++c) {
+        const QTextBlock end = table.cellAt(table.rows() - 1, c).lastCursorPosition().block();
+        bottom = std::max(bottom, documentLayout()->blockBoundingRect(end).bottom());
+    }
+    return bottom + theme::page::cellPaddingY;
+}
+
+void RichTextDocument::setTopInset(qreal inset)
+{
+    QTextFrameFormat format = rootFrame()->frameFormat();
+    if (qFuzzyCompare(format.topMargin() + 1, inset + 1))
+        return;
+    format.setTopMargin(inset);
+    rootFrame()->setFrameFormat(format);
 }
 
 bool RichTextDocument::load(const QJsonObject& document)
@@ -206,7 +290,16 @@ void RichTextDocument::setStartFormat(const QTextBlock& block, const QJsonObject
     const char16_t before = characterAt(block.position() - 1).unicode();
     if (block.position() == 0 || before == 0xfdd0 || before == 0xfdd1)
         return;
-    QTextCursor(block).setBlockCharFormat(textFormat({}, leaf));
+    QTextCharFormat ending = textFormat({}, leaf, place(block));
+    const QList<int> parents = path(block);
+    if (std::ranges::any_of(parents,
+                            [&](int id) { return adf::type(node(id)) == u"orderedList"; })) {
+        // List numbers have equal widths, so they line up.
+        QFont number = ending.font();
+        number.setFeature("tnum", 1);
+        ending.setFont(number, QTextCharFormat::FontPropertiesSpecifiedOnly);
+    }
+    QTextCursor(block).setBlockCharFormat(ending);
 }
 
 QJsonArray RichTextDocument::marks(const QTextCharFormat& format) const
@@ -214,22 +307,42 @@ QJsonArray RichTextDocument::marks(const QTextCharFormat& format) const
     return QJsonDocument::fromJson(format.stringProperty(MarksProperty).toUtf8()).array();
 }
 
-QTextCharFormat RichTextDocument::textFormat(const QJsonArray& marks, const QJsonObject& leaf) const
+RichTextDocument::Place RichTextDocument::place(const QTextBlock& block) const
 {
-    const theme::Colors& colors = theme::colors();
+    if (m_buildPlace)
+        return *m_buildPlace;
+    const QTextTable* table = QTextCursor(block).currentTable();
+    if (!table)
+        return Place::Text;
+    const QTextFormat cell = table->cellAt(block.position()).format();
+    return adf::type(node(cell.intProperty(CellProperty))) == u"tableHeader" ? Place::HeadingCell
+                                                                             : Place::Cell;
+}
+
+QTextCharFormat RichTextDocument::textFormat(const QJsonArray& marks, const QJsonObject& leaf,
+                                             Place place) const
+{
+    if (m_buildPlace)
+        place = *m_buildPlace;
     const QString kind = adf::type(leaf);
-    QTextCharFormat format;
-    format.setFont(kind == u"codeBlock" ? theme::codeFont() : theme::bodyFont());
-    format.setForeground(colors.text);
+    theme::TextStyle style = place == Place::Cell          ? theme::text::tableCell
+                             : place == Place::HeadingCell ? theme::text::tableHeading
+                                                           : m_style;
     if (kind == u"heading") {
         const int level = leaf["attrs"_L1].toObject()["level"_L1].toInt();
-        format.setFontWeight(QFont::DemiBold);
-        format.setProperty(QTextFormat::FontPixelSize, level == 1   ? theme::titleText
-                                                       : level <= 3 ? theme::bodyText
-                                                                    : theme::normalText);
-        if (level > 4)
-            format.setForeground(colors.secondaryText);
+        style = level == 1   ? theme::text::listTitle
+                : level == 2 ? theme::text::section
+                             : theme::text::subsection;
     }
+    bool isCode = kind == u"codeBlock";
+    for (const QJsonValue& mark : marks) {
+        const QString name = adf::type(mark.toObject());
+        if (name == u"strong")
+            style.weight = theme::boldWeight;
+        isCode |= name == u"code";
+    }
+    QTextCharFormat format;
+    format.setFont(isCode ? theme::codeFont() : theme::font(style));
     if (marks.isEmpty())
         return format;
 
@@ -239,42 +352,64 @@ QTextCharFormat RichTextDocument::textFormat(const QJsonArray& marks, const QJso
         const QJsonObject mark = value.toObject();
         const QJsonObject attrs = mark["attrs"_L1].toObject();
         const QString name = adf::type(mark);
-        if (name == u"strong") {
-            format.setFontWeight(QFont::DemiBold);
-        } else if (name == u"em") {
+        if (name == u"em") {
             format.setFontItalic(true);
         } else if (name == u"underline") {
             format.setFontUnderline(true);
         } else if (name == u"strike") {
             format.setFontStrikeOut(true);
-        } else if (name == u"code") {
-            format.setFontFamilies(theme::codeFont().families());
-            format.setProperty(QTextFormat::FontPixelSize, theme::normalText);
-            format.setBackground(colors.raised);
         } else if (name == u"subsup") {
             format.setVerticalAlignment(attrs["type"_L1] == u"sub"_s
                                             ? QTextCharFormat::AlignSubScript
                                             : QTextCharFormat::AlignSuperScript);
-        } else if (name == u"textColor") {
-            format.setForeground(QColor(attrs["color"_L1].toString()));
-        } else if (name == u"backgroundColor") {
-            format.setBackground(QColor(attrs["color"_L1].toString()));
-            // Jira's highlight colours are light, so the text on them must stay dark.
-            format.setForeground(theme::highlightedText());
         } else if (name == u"link") {
             format.setAnchor(true);
             format.setAnchorHref(attrs["href"_L1].toString());
-            format.setForeground(colors.link);
             format.setFontUnderline(true);
         }
     }
     return format;
 }
 
+QTextCharFormat RichTextDocument::colors(const QTextCharFormat& format,
+                                         const QTextBlock& block) const
+{
+    const theme::Colors& now = theme::colors();
+    QTextCharFormat look;
+    const QJsonObject original = leaf(block);
+    if (adf::type(original) == u"heading") {
+        const int level = original["attrs"_L1].toObject()["level"_L1].toInt();
+        look.setForeground(level > 4 ? now.muted : now.text);
+    } else if (place(block) == Place::HeadingCell) {
+        look.setForeground(now.muted);
+    }
+    if (!format.hasProperty(MarksProperty))
+        return look;
+    for (const QJsonValue& value : marks(format)) {
+        const QJsonObject mark = value.toObject();
+        const QString name = adf::type(mark);
+        const QColor chosen(mark["attrs"_L1].toObject()["color"_L1].toString());
+        if (name == u"strong" && !look.hasProperty(QTextFormat::ForegroundBrush)) {
+            look.setForeground(now.text);
+        } else if (name == u"code") {
+            look.setBackground(now.hover);
+        } else if (name == u"textColor") {
+            look.setForeground(theme::closest(chosen));
+        } else if (name == u"backgroundColor") {
+            look.setBackground(chosen);
+            // Jira's highlight colours are light, so the text on them must stay dark.
+            look.setForeground(theme::highlightedText());
+        } else if (name == u"link") {
+            look.setForeground(now.blue);
+        }
+    }
+    return look;
+}
+
 QTextCharFormat RichTextDocument::objectFormat(const QJsonObject& node, ObjectType type)
 {
     QTextCharFormat format;
-    format.setFont(theme::bodyFont());
+    format.setFont(theme::font(m_style));
     format.setObjectType(type);
     if (type == InlineObject)
         format.setVerticalAlignment(QTextCharFormat::AlignMiddle);
@@ -396,24 +531,20 @@ void RichTextDocument::insertInline(QTextCursor& cursor, const QJsonArray& nodes
 void RichTextDocument::buildTable(QTextCursor& cursor, const QJsonObject& table, const Path& path,
                                   bool& fresh)
 {
-    const theme::Colors& colors = theme::colors();
     const QJsonArray rows = adf::content(table);
     const int columns = int(adf::content(rows.first().toObject()).size());
 
     QTextTableFormat format;
     format.setProperty(PathProperty, QVariant::fromValue(path));
     format.setProperty(TableProperty, addNode(table));
-    format.setBorder(1);
-    format.setBorderBrush(colors.line);
-    format.setBorderStyle(QTextFrameFormat::BorderStyle_Solid);
-    format.setBorderCollapse(true);
-    format.setCellPadding(theme::space8);
+    // The editor draws the lines and the rounded corners, because Qt has no rounded tables.
+    format.setBorder(0);
+    format.setPadding(1);
     format.setCellSpacing(0);
-    format.setTopMargin(theme::space8);
-    format.setBottomMargin(theme::space8);
+    format.setTopMargin(theme::page::tableMargin +
+                        (!fresh && hasTextLines(cursor.block()) ? lineShift() : 0));
     format.setWidth(QTextLength(QTextLength::PercentageLength, 100));
-    format.setColumnWidthConstraints(
-        QList<QTextLength>(columns, QTextLength(QTextLength::PercentageLength, 100.0 / columns)));
+    format.setColumnWidthConstraints(columnWidths(rows, columns));
 
     QTextBlockFormat filler;
     filler.setProperty(FillerProperty, true);
@@ -430,18 +561,44 @@ void RichTextDocument::buildTable(QTextCursor& cursor, const QJsonObject& table,
             QTextTableCellFormat cellFormat;
             cellFormat.setProperty(RowProperty, rowId);
             cellFormat.setProperty(CellProperty, addNode(cell));
-            if (adf::type(cell) == u"tableHeader")
-                cellFormat.setBackground(colors.raised);
+            setCellPadding(cellFormat, r == 0);
             place.setFormat(cellFormat);
             QTextCursor inside = place.firstCursorPosition();
             bool cellFresh = true;
+            m_buildPlace = adf::type(cell) == u"tableHeader" ? Place::HeadingCell : Place::Cell;
             build(inside, adf::content(cell), {}, cellFresh);
+            m_buildPlace.reset();
         }
     }
 
     cursor.setPosition(made->lastPosition() + 1);
     cursor.setBlockFormat(filler);
     fresh = true;
+}
+
+QList<QTextLength> RichTextDocument::columnWidths(const QJsonArray& rows, int columns) const
+{
+    // A long text can break into lines, so it does not need all of its width.
+    constexpr qreal widest = 400;
+    QList<qreal> needed(columns, 0);
+    for (const QJsonValue& row : rows) {
+        const QJsonArray cells = adf::content(row.toObject());
+        for (int c = 0; c < columns; ++c) {
+            const QJsonObject cell = cells[c].toObject();
+            const theme::TextStyle& style = adf::type(cell) == u"tableHeader"
+                                                ? theme::text::tableHeading
+                                                : theme::text::tableCell;
+            for (const QString& line : adf::plainText(cell).split(u'\n'))
+                needed[c] = std::max(needed[c], std::min(widest, paint::width(line, style)));
+        }
+    }
+    qreal all = 0;
+    for (qreal& width : needed)
+        all += width += 2 * theme::page::cellPaddingX;
+    QList<QTextLength> shares;
+    for (const qreal width : std::as_const(needed))
+        shares.append(QTextLength(QTextLength::PercentageLength, 100 * width / all));
+    return shares;
 }
 
 void RichTextDocument::insertBlocks(QTextCursor& cursor, const QJsonArray& blocks)
@@ -482,8 +639,7 @@ bool RichTextDocument::addRow(QTextTable* table, int after)
         QTextTableCellFormat format;
         format.setProperty(RowProperty, rowId);
         format.setProperty(CellProperty, addNode(cell));
-        if (adf::type(cell) == u"tableHeader")
-            format.setBackground(theme::colors().raised);
+        setCellPadding(format, false);
         QTextTableCell place = table->cellAt(after + 1, c);
         place.setFormat(format);
         QTextCursor inside = place.firstCursorPosition();
@@ -723,14 +879,21 @@ QTextBlockFormat RichTextDocument::blockFormat(const QTextBlock& block) const
         if (now.hasProperty(property))
             format.setProperty(property, now.property(property));
     }
-    format.setLineHeight(145, QTextBlockFormat::ProportionalHeight);
-    format.setTopMargin(theme::space4);
-    format.setBottomMargin(theme::space4);
     if (isFiller(block)) {
-        format.setTopMargin(0);
-        format.setBottomMargin(0);
+        if (m_isForReading)
+            format.setLineHeight(0.01, QTextBlockFormat::FixedHeight);
         return format;
     }
+    const bool isInCell = place(block) != Place::Text;
+    if (!isInCell && !isLocked(block))
+        format.setLineHeight(m_style.size * theme::paragraphLine, QTextBlockFormat::FixedHeight);
+    const auto sameCell = [&](const QTextBlock& other) {
+        const QTextTable* table = QTextCursor(block).currentTable();
+        return table && other.isValid() && QTextCursor(other).currentTable() == table &&
+               table->cellAt(other.position()) == table->cellAt(block.position());
+    };
+    format.setTopMargin(isInCell && !sameCell(block.previous()) ? 0 : m_margin);
+    format.setBottomMargin(isInCell && !sameCell(block.next()) ? 0 : m_margin);
 
     int boxes = 0;
     int listDepth = 0;
@@ -738,21 +901,42 @@ QTextBlockFormat RichTextDocument::blockFormat(const QTextBlock& block) const
         const QString kind = adf::type(node(id));
         boxes += kind == u"blockquote" || kind == u"panel";
         listDepth += lists.contains(kind);
+        if (listDepth == 1 && lists.contains(kind)) {
+            // A list has space around it, but not between its items.
+            if (path(block.previous()).contains(id))
+                format.setTopMargin(0);
+            if (path(block.next()).contains(id))
+                format.setBottomMargin(0);
+        }
     }
     const QJsonObject original = leaf(block);
     const QString kind = adf::type(original);
     const bool code = kind == u"codeBlock";
-    if (kind == u"heading")
-        format.setTopMargin(theme::space12);
+    if (kind == u"heading") {
+        format.setLineHeight(0, QTextBlockFormat::SingleHeight);
+        format.setTopMargin(theme::page::headingMargin);
+        format.setBottomMargin(0);
+    }
     if (code) {
         format.setLineHeight(0, QTextBlockFormat::SingleHeight);
-        format.setTopMargin(theme::space12);
-        format.setBottomMargin(theme::space12);
+        format.setTopMargin(theme::page::boxPadding);
+        format.setBottomMargin(theme::page::boxPadding);
         format.setNonBreakableLines(false);
     }
-    format.setLeftMargin((boxes + code) * theme::space16);
-    format.setRightMargin((boxes + code) * theme::space16);
+    format.setLeftMargin((boxes + code) * theme::page::boxPadding);
+    format.setRightMargin((boxes + code) * theme::page::boxPadding);
     format.setIndent(listDepth);
+
+    if (!isInCell) {
+        const qreal shift = lineShift();
+        const bool here = hasTextLines(block);
+        if (here && !hasTextLines(block.previous()))
+            format.setTopMargin(format.topMargin() - shift);
+        else if (!here && hasTextLines(block.previous()))
+            format.setTopMargin(format.topMargin() + shift);
+        if (!here && format.bottomMargin() > shift && hasTextLines(block.next()))
+            format.setBottomMargin(format.bottomMargin() - shift);
+    }
 
     for (const QJsonValue& value : original["marks"_L1].toArray()) {
         const QJsonObject mark = value.toObject();
@@ -830,6 +1014,8 @@ void RichTextDocument::refreshLooks()
                                         ? QTextListFormat::ListDecimal
                                     : depth == 1 ? QTextListFormat::ListDisc
                                                  : QTextListFormat::ListCircle);
+                    // The space moves the number away from the text, to where browsers put it.
+                    format.setNumberSuffix(u". "_s);
                     format.setStart(original["attrs"_L1].toObject()["order"_L1].toInt(1));
                     known[listId] = edit.createList(format);
                 }

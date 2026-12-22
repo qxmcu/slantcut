@@ -33,16 +33,11 @@ QString words(const QJsonObject& node)
     return kind == u"status" ? text.toUpper() : text;
 }
 
-QFont fontFor(const QJsonObject& node)
+// The words around it decide the size.
+QFont fontFor(const QJsonObject& node, const QTextFormat& format)
 {
-    QFont font = theme::bodyFont();
-    if (adf::type(node) == u"status") {
-        font.setPixelSize(theme::smallText);
-        font.setWeight(QFont::DemiBold);
-    } else if (adf::type(node) == u"mention") {
-        font.setWeight(QFont::Medium);
-    }
-    return font;
+    return adf::type(node) == u"status" ? theme::font(theme::text::time)
+                                        : format.toCharFormat().font();
 }
 
 QColor colorFor(const QJsonObject& node)
@@ -52,16 +47,16 @@ QColor colorFor(const QJsonObject& node)
     if (kind == u"mention")
         return colors.accent;
     if (kind == u"inlineCard")
-        return colors.link;
+        return colors.blue;
     if (kind != u"status")
-        return kind == u"emoji" || kind == u"date" ? colors.text : colors.secondaryText;
+        return kind == u"emoji" || kind == u"date" ? colors.body : colors.muted;
     const QString name = node["attrs"_L1].toObject()["color"_L1].toString();
-    return name == u"blue"     ? colors.statusBlue
-           : name == u"green"  ? colors.statusGreen
-           : name == u"yellow" ? colors.statusYellow
-           : name == u"red"    ? colors.statusRed
-           : name == u"purple" ? colors.statusPurple
-                               : colors.statusGrey;
+    return name == u"blue"     ? colors.blue
+           : name == u"green"  ? colors.accent
+           : name == u"yellow" ? colors.amber
+           : name == u"red"    ? colors.red
+           : name == u"purple" ? colors.purple
+                               : colors.muted;
 }
 
 bool hasBackground(const QJsonObject& node)
@@ -70,7 +65,6 @@ bool hasBackground(const QJsonObject& node)
     return kind != u"emoji" && kind != u"inlineCard";
 }
 
-constexpr int lockedHeight = theme::space32 + theme::space4;
 } // namespace
 
 QSizeF RichTextObjects::intrinsicSize(QTextDocument* document, int position,
@@ -82,13 +76,16 @@ QSizeF RichTextObjects::intrinsicSize(QTextDocument* document, int position,
         const QTextBlockFormat look = block.blockFormat();
         qreal width = document->textWidth() - look.leftMargin() - look.rightMargin() -
                       look.indent() * document->indentWidth();
-        if (QTextTable* table = QTextCursor(block).currentTable())
-            width = width / table->columns() - 2 * theme::space8 - 2;
-        return {std::max<qreal>(width, theme::space32),
-                qreal(adf::type(node) == u"rule" ? theme::space16 : lockedHeight)};
+        if (QTextTable* table = QTextCursor(block).currentTable()) {
+            const QList<QTextLength> shares = table->format().columnWidthConstraints();
+            const int column = table->cellAt(position).column();
+            width = width * shares.value(column).rawValue() / 100 - 2 * theme::page::cellPaddingX;
+        }
+        return {std::max<qreal>(width, theme::page::lockedHeight),
+                adf::type(node) == u"rule" ? theme::page::boxPadding : theme::page::lockedHeight};
     }
-    const QFontMetricsF metrics(fontFor(node));
-    const qreal padding = hasBackground(node) ? theme::space8 : 0;
+    const QFontMetricsF metrics(fontFor(node, format));
+    const qreal padding = hasBackground(node) ? theme::board::tagPaddingX : 0;
     return {metrics.horizontalAdvance(words(node)) + padding, metrics.height()};
 }
 
@@ -107,21 +104,21 @@ void RichTextObjects::drawObject(QPainter* painter, const QRectF& rect, QTextDoc
             return;
         }
         painter->setPen(Qt::NoPen);
-        painter->setBrush(colors.raised);
-        painter->drawRoundedRect(rect, theme::corner, theme::corner);
-        QFont font = theme::bodyFont();
-        font.setPixelSize(theme::normalText);
+        painter->setBrush(colors.hover);
+        painter->drawRoundedRect(rect, theme::boxRadius, theme::boxRadius);
+        const QFont font = theme::font(theme::text::normal);
         painter->setFont(font);
         const QFontMetricsF metrics(font);
-        const QRectF inside = rect.adjusted(theme::space12, 0, -theme::space12, 0);
+        const QRectF inside =
+            rect.adjusted(theme::bar::controlPadding, 0, -theme::bar::controlPadding, 0);
         const QString action = tr("Open in Jira");
-        const qreal actionWidth = metrics.horizontalAdvance(action) + theme::space12;
+        const qreal actionWidth = metrics.horizontalAdvance(action) + theme::bar::controlPadding;
         const bool roomForBoth = inside.width() > actionWidth * 2;
         if (roomForBoth) {
             painter->setPen(colors.accent);
             painter->drawText(inside, Qt::AlignRight | Qt::AlignVCenter, action);
         }
-        painter->setPen(colors.secondaryText);
+        painter->setPen(colors.muted);
         const qreal room = inside.width() - (roomForBoth ? actionWidth : 0);
         painter->drawText(inside, Qt::AlignLeft | Qt::AlignVCenter,
                           metrics.elidedText(adf::describe(node), Qt::ElideRight, room));
@@ -131,11 +128,11 @@ void RichTextObjects::drawObject(QPainter* painter, const QRectF& rect, QTextDoc
 
     if (hasBackground(node)) {
         painter->setPen(Qt::NoPen);
-        painter->setBrush(colors.raised);
-        painter->drawRoundedRect(rect, theme::corner, theme::corner);
+        painter->setBrush(colors.hover);
+        painter->drawRoundedRect(rect, theme::smallRadius, theme::smallRadius);
     }
     painter->setPen(colorFor(node));
-    painter->setFont(fontFor(node));
+    painter->setFont(fontFor(node, format));
     painter->drawText(rect, Qt::AlignCenter, words(node));
     painter->restore();
 }

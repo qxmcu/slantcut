@@ -9,6 +9,7 @@
 #include <QKeyEvent>
 #include <QMimeData>
 #include <QPainter>
+#include <QPainterPath>
 #include <QScrollBar>
 #include <QTextBlock>
 #include <QTextTable>
@@ -38,16 +39,51 @@ RichTextEditor::RichTextEditor(QWidget* parent)
     setAccessibleName(tr("Rich text"));
     // Tab belongs to lists and tables here. Ctrl+Tab still leaves the editor.
     setTabChangesFocus(false);
+    updateColors();
+    connect(m_document, &QTextDocument::contentsChanged, this, [this] {
+        if (!isReadOnly())
+            updateColors();
+    });
+}
+
+void RichTextEditor::updateColors()
+{
+    if (m_isColoring)
+        return;
+    m_isColoring = true;
     QPalette colors = palette();
-    colors.setColor(QPalette::Base, theme::colors().pane);
-    colors.setColor(QPalette::Text, theme::colors().text);
+    colors.setColor(QPalette::Base, Qt::transparent);
+    colors.setColor(QPalette::Text, theme::colors().body);
+    colors.setColor(QPalette::Highlight, theme::colors().accent);
+    colors.setColor(QPalette::HighlightedText, theme::colors().side);
     setPalette(colors);
+
+    QList<ExtraSelection> parts;
+    for (QTextBlock block = m_document->begin(); block.isValid(); block = block.next()) {
+        for (auto it = block.begin(); !it.atEnd(); ++it) {
+            const QTextFragment fragment = it.fragment();
+            QTextCharFormat look = m_document->colors(fragment.charFormat(), block);
+            if (!look.hasProperty(QTextFormat::ForegroundBrush))
+                continue;
+            // Backgrounds are drawn with rounded corners in paintEvent.
+            look.clearBackground();
+            QTextCursor cursor(m_document);
+            cursor.setPosition(fragment.position());
+            cursor.setPosition(fragment.position() + fragment.length(), QTextCursor::KeepAnchor);
+            parts.append({cursor, look});
+        }
+    }
+    setExtraSelections(parts);
+    m_isColoring = false;
 }
 
 bool RichTextEditor::setContent(const QJsonObject& document)
 {
     m_original = document;
+    m_isColoring = true;
     const bool safe = m_document->load(document);
+    m_isColoring = false;
+    updateColors();
     m_safe = safe;
     setReadOnly(!safe);
     moveCursor(QTextCursor::Start);
@@ -165,7 +201,7 @@ void RichTextEditor::prepareToType()
                 marks.removeAt(i);
         }
     }
-    setCurrentCharFormat(m_document->textFormat(marks, m_document->leaf(cursor.block())));
+    setCurrentCharFormat(m_document->textFormat(marks, cursor.block()));
 }
 
 void RichTextEditor::keyPressEvent(QKeyEvent* event)
@@ -193,8 +229,7 @@ void RichTextEditor::keyPressEvent(QKeyEvent* event)
     } else if (is(QKeySequence::InsertLineSeparator)) {
         prepareToType();
         edit([this](QTextCursor& c) {
-            c.insertText(QString(QChar::LineSeparator),
-                         m_document->textFormat({}, m_document->leaf(c.block())));
+            c.insertText(QString(QChar::LineSeparator), m_document->textFormat({}, c.block()));
         });
     } else if (enter && !(event->modifiers() & (Qt::ControlModifier | Qt::MetaModifier))) {
         edit([this](QTextCursor& c) {
@@ -254,7 +289,7 @@ void RichTextEditor::mousePressEvent(QMouseEvent* event)
     if (!isReadOnly() && event->button() == Qt::LeftButton && adf::type(leaf) == u"taskItem") {
         const qreal left = cursorRect(QTextCursor(block)).left();
         const qreal x = event->position().x();
-        if (x < left && x > left - theme::space24) {
+        if (x < left && x > left - theme::page::listIndent) {
             QJsonObject changed = leaf;
             QJsonObject attrs = leaf["attrs"_L1].toObject();
             attrs["state"_L1] = attrs["state"_L1] == u"DONE"_s ? u"TODO"_s : u"DONE"_s;
@@ -284,7 +319,7 @@ void RichTextEditor::makePlain(const QTextBlock& block, int from)
             words += c == QChar::ObjectReplacementCharacter ? adf::plainText(object) : QString(c);
         }
     }
-    cursor.insertText(words, m_document->textFormat({}, m_document->leaf(block)));
+    cursor.insertText(words, m_document->textFormat({}, block));
 }
 
 void RichTextEditor::removeSelection(QTextCursor& cursor)
@@ -680,7 +715,8 @@ void RichTextEditor::setTextFormats(const QTextBlock& block, const QJsonObject& 
         // Mentions, line breaks and other objects keep their own format.
         if (m_document->object(fragment.charFormat()).isEmpty())
             runs.append({fragment.position(), fragment.length(),
-                         m_document->textFormat(m_document->marks(fragment.charFormat()), leaf)});
+                         m_document->textFormat(m_document->marks(fragment.charFormat()), leaf,
+                                                m_document->place(block))});
     }
     QTextCursor cursor(block);
     for (const Run& run : std::as_const(runs)) {
@@ -725,7 +761,7 @@ void RichTextEditor::toggleMark(const QString& type)
         QJsonArray marks = without(m_document->marks(format), type);
         if (add)
             marks.append(mark);
-        return m_document->textFormat(marks, m_document->leaf(block));
+        return m_document->textFormat(marks, block);
     };
 
     const QTextCursor selection = textCursor();
@@ -799,7 +835,7 @@ void RichTextEditor::setLink(const QString& address)
                 if (!address.isEmpty())
                     marks.append(QJsonObject{{u"type"_s, u"link"_s},
                                              {u"attrs"_s, QJsonObject{{u"href"_s, address}}}});
-                runs.append({from, to, m_document->textFormat(marks, m_document->leaf(block))});
+                runs.append({from, to, m_document->textFormat(marks, block)});
             }
         }
         QTextCursor part(m_document);
@@ -809,6 +845,18 @@ void RichTextEditor::setLink(const QString& address)
             part.setCharFormat(run.format);
         }
     });
+}
+
+QString RichTextEditor::linkAtSelection() const
+{
+    const QTextCursor cursor = textCursor();
+    QTextCursor place(cursor);
+    for (int at = cursor.selectionStart(); at < cursor.selectionEnd(); ++at) {
+        place.setPosition(at + 1);
+        if (const QString address = place.charFormat().anchorHref(); !address.isEmpty())
+            return address;
+    }
+    return {};
 }
 
 void RichTextEditor::setHeading(int level)
@@ -945,9 +993,8 @@ void RichTextEditor::insertLines(QTextCursor& cursor, const QString& text)
                 continue;
             splitBlock(cursor);
         }
-        cursor.insertText(lines[i],
-                          i == 0 ? currentCharFormat()
-                                 : m_document->textFormat({}, m_document->leaf(cursor.block())));
+        cursor.insertText(lines[i], i == 0 ? currentCharFormat()
+                                           : m_document->textFormat({}, cursor.block()));
     }
 }
 
@@ -994,6 +1041,79 @@ void RichTextEditor::insertNodes(QTextCursor& cursor, const QJsonArray& nodes)
 
 // Boxes behind quotes, panels and code
 
+void RichTextEditor::paintHighlights(QPainter& painter, const QTextBlock& block) const
+{
+    const QTextLayout* layout = block.layout();
+    const QPointF corner = m_document->documentLayout()->blockBoundingRect(block).topLeft();
+    for (auto it = block.begin(); !it.atEnd(); ++it) {
+        const QTextFragment fragment = it.fragment();
+        const QTextCharFormat look = m_document->colors(fragment.charFormat(), block);
+        if (!look.hasProperty(QTextFormat::BackgroundBrush))
+            continue;
+        const int from = fragment.position() - block.position();
+        const int to = from + fragment.length();
+        const qreal height = QFontMetricsF(fragment.charFormat().font()).height() + 2;
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(look.background());
+        for (int i = 0; i < layout->lineCount(); ++i) {
+            const QTextLine line = layout->lineAt(i);
+            const int start = std::max(from, line.textStart());
+            const int end = std::min(to, line.textStart() + line.textLength());
+            if (start >= end)
+                continue;
+            const qreal left = line.cursorToX(start);
+            const qreal top = line.y() + (line.height() - height) / 2;
+            const QRectF place(left - 1, top, line.cursorToX(end) - left + 2, height);
+            painter.drawRoundedRect(place.translated(corner), theme::smallRadius / 2,
+                                    theme::smallRadius / 2);
+        }
+    }
+}
+
+void RichTextEditor::paintTable(QPainter& painter, const QTextTable& table) const
+{
+    const theme::Colors& colors = theme::colors();
+    const QAbstractTextDocumentLayout* layout = m_document->documentLayout();
+    // Qt leaves no room for the line above a row, so it is drawn in the padding of the row before.
+    const auto top = [&](int row, int column) {
+        const QTextTableCell cell = table.cellAt(row, column);
+        return layout->blockBoundingRect(cell.firstCursorPosition().block()).top() -
+               cell.format().toTableCellFormat().topPadding() - 1;
+    };
+    const auto left = [&](int column) {
+        const QTextBlock block = table.cellAt(0, column).firstCursorPosition().block();
+        const QTextBlockFormat look = block.blockFormat();
+        return layout->blockBoundingRect(block).left() - look.leftMargin() -
+               look.indent() * m_document->indentWidth() - theme::page::cellPaddingX;
+    };
+    const qreal width = layout->frameBoundingRect(const_cast<QTextTable*>(&table)).width() - 1;
+    const QRectF whole(QPointF(left(0) - 1, top(0, 0) - 1),
+                       QPointF(left(0) - 1 + width, m_document->tableBottom(table)));
+    QPainterPath outline;
+    outline.addRoundedRect(whole.adjusted(0.5, 0.5, -0.5, -0.5), theme::boxRadius - 0.5,
+                           theme::boxRadius - 0.5);
+    painter.save();
+    painter.setClipPath(outline);
+    for (int r = 0; r < table.rows(); ++r) {
+        const qreal from = r == 0 ? whole.top() : top(r, 0);
+        const qreal to = r + 1 < table.rows() ? top(r + 1, 0) : whole.bottom();
+        for (int c = 0; c < table.columns(); ++c) {
+            if (m_document->place(table.cellAt(r, c).firstCursorPosition().block()) !=
+                RichTextDocument::Place::HeadingCell)
+                continue;
+            const qreal start = c == 0 ? whole.left() : left(c);
+            const qreal end = c + 1 < table.columns() ? left(c + 1) : whole.right();
+            painter.fillRect(QRectF(start, from, end - start, to - from), colors.hover);
+        }
+        if (r > 0)
+            painter.fillRect(QRectF(whole.left(), from, whole.width(), 1), colors.line);
+    }
+    painter.restore();
+    painter.setPen(QPen(colors.line, 1));
+    painter.setBrush(Qt::NoBrush);
+    painter.drawPath(outline);
+}
+
 void RichTextEditor::paintEvent(QPaintEvent* event)
 {
     const theme::Colors& colors = theme::colors();
@@ -1015,16 +1135,16 @@ void RichTextEditor::paintEvent(QPaintEvent* event)
         const QString panel = node["attrs"_L1].toObject()["panelType"_L1].toString();
         if (adf::type(node) == u"panel") {
             painter.setPen(Qt::NoPen);
-            painter.setBrush(colors.raised);
-            painter.drawRoundedRect(box, theme::corner, theme::corner);
+            painter.setBrush(colors.hover);
+            painter.drawRoundedRect(box, theme::boxRadius, theme::boxRadius);
         }
         const QColor bar = adf::type(node) != u"panel" ? colors.line
-                           : panel == u"success"       ? colors.statusGreen
-                           : panel == u"warning"       ? colors.statusYellow
-                           : panel == u"error"         ? colors.statusRed
-                           : panel == u"note"          ? colors.statusPurple
-                                                       : colors.statusBlue;
-        painter.fillRect(QRectF(box.left(), box.top(), 3, box.height()), bar);
+                           : panel == u"success"       ? colors.accent
+                           : panel == u"warning"       ? colors.amber
+                           : panel == u"error"         ? colors.red
+                           : panel == u"note"          ? colors.purple
+                                                       : colors.blue;
+        painter.fillRect(QRectF(box.left(), box.top(), theme::page::quoteBar, box.height()), bar);
         boxId = 0;
     };
 
@@ -1037,23 +1157,31 @@ void RichTextEditor::paintEvent(QPaintEvent* event)
                 wanted = id;
         }
         const QRectF area = layout->blockBoundingRect(block);
+        if (area.intersects(visible))
+            paintHighlights(painter, block);
         if (wanted != boxId)
             drawBox();
         if (wanted) {
-            const QRectF part = area.adjusted(0, -theme::space4, 0, theme::space4);
+            const QRectF part = area.adjusted(0, -theme::page::commentTextMargin, 0,
+                                              theme::page::commentTextMargin);
             box = boxId ? box.united(part) : part;
             boxId = wanted;
         }
         if (adf::type(m_document->leaf(block)) == u"codeBlock" && !m_document->isLocked(block)) {
             painter.setPen(Qt::NoPen);
-            painter.setBrush(colors.raised);
+            painter.setBrush(colors.hover);
             const qreal indent = block.blockFormat().indent() * m_document->indentWidth() +
-                                 block.blockFormat().leftMargin() - theme::space16;
-            painter.drawRoundedRect(area.adjusted(indent, -theme::space8, 0, theme::space8),
-                                    theme::corner, theme::corner);
+                                 block.blockFormat().leftMargin() - theme::page::boxPadding;
+            painter.drawRoundedRect(area.adjusted(indent, -theme::gap, 0, theme::gap),
+                                    theme::boxRadius, theme::boxRadius);
         }
     }
     drawBox();
+    for (const QTextFrame* frame : m_document->rootFrame()->childFrames()) {
+        const auto* table = qobject_cast<const QTextTable*>(frame);
+        if (table && layout->frameBoundingRect(const_cast<QTextTable*>(table)).intersects(visible))
+            paintTable(painter, *table);
+    }
     painter.end();
     QTextEdit::paintEvent(event);
 }

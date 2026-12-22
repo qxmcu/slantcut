@@ -1,11 +1,14 @@
 #pragma once
 
+#include "ui/theme.h"
+
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QList>
 #include <QTextDocument>
 #include <QTextFormat>
 #include <QTextFrame>
+#include <optional>
 
 class QTextBlock;
 class QTextCursor;
@@ -34,7 +37,21 @@ public:
         LockedObject,
     };
 
+    // Decides the size of the text.
+    enum class Place { Text, Cell, HeadingCell };
+
     explicit RichTextDocument(QObject* parent = nullptr);
+
+    // The size of ordinary text and the space between paragraphs. Call it before loading.
+    void setLook(const theme::TextStyle& style, qreal margin);
+    // Removes the empty lines around tables, which are only needed to type there.
+    void setForReading();
+    // Where the text starts and ends without the space Qt leaves around it.
+    qreal spaceAbove() const;
+    qreal contentHeight() const;
+    qreal tableBottom(const QTextTable& table) const;
+    // Moves everything down by part of a pixel.
+    void setTopInset(qreal inset);
 
     // False when the text could not be shown without risking a change. It is then read-only.
     bool load(const QJsonObject& document);
@@ -66,7 +83,17 @@ public:
     QString container(const QTextBlock& block) const;
 
     QJsonArray marks(const QTextCharFormat& format) const;
-    QTextCharFormat textFormat(const QJsonArray& marks, const QJsonObject& leaf) const;
+    Place place(const QTextBlock& block) const;
+    // Formats hold no colours. The colours follow the theme and are added while drawing, because
+    // changing a format makes Qt arrange the text again.
+    QTextCharFormat textFormat(const QJsonArray& marks, const QJsonObject& leaf,
+                               Place place = Place::Text) const;
+    QTextCharFormat textFormat(const QJsonArray& marks, const QTextBlock& block) const
+    {
+        return textFormat(marks, leaf(block), place(block));
+    }
+    // The colours of some text, where they differ from the ordinary ones.
+    QTextCharFormat colors(const QTextCharFormat& format, const QTextBlock& block) const;
     QTextCharFormat objectFormat(const QJsonObject& node, ObjectType type);
     QJsonObject object(const QTextCharFormat& format) const;
 
@@ -105,7 +132,18 @@ private:
     QJsonObject write(Source source) const;
 
     QTextBlockFormat blockFormat(const QTextBlock& block) const;
+    // An ordinary line of text, with the line height of the design.
+    bool hasTextLines(const QTextBlock& block) const;
+    // Qt puts words lower in a line than browsers do. This much is taken from the space above.
+    qreal lineShift() const;
+    // The widths a table needs for its words, as shares of the whole.
+    QList<QTextLength> columnWidths(const QJsonArray& rows, int columns) const;
 
     QList<QJsonObject> m_nodes;
     QList<LockedPart> m_locked;
+    theme::TextStyle m_style = theme::text::paragraph;
+    qreal m_margin = theme::page::textMargin;
+    bool m_isForReading = false;
+    // Set while a table is built, when Qt does not know yet which cell a block is in.
+    std::optional<Place> m_buildPlace;
 };

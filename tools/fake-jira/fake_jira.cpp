@@ -42,15 +42,86 @@ void FakeJira::setComment(const QString& ticket, const QJsonObject& comment)
 void FakeJira::setTickets(const QJsonObject& sample)
 {
     m_sample = sample;
+    // The board finds tickets by the number of their status.
+    static const QStringList names{u"To do"_s, u"In progress"_s, u"In review"_s, u"Done"_s};
+    QJsonArray issues;
+    for (const QJsonValue& value : sample["issues"_L1].toArray()) {
+        QJsonObject issue = value.toObject();
+        QJsonObject fields = issue["fields"_L1].toObject();
+        QJsonObject status = fields["status"_L1].toObject();
+        status["id"_L1] = QString::number(names.indexOf(status["name"_L1].toString()) + 1);
+        fields["status"_L1] = status;
+        issue["fields"_L1] = fields;
+        issues.append(issue);
+    }
+    m_sample["issues"_L1] = issues;
 }
 
-QJsonObject FakeJira::ticketAnswer(const Request& request) const
+QJsonArray FakeJira::part(QLatin1StringView name, const QByteArray& usual) const
+{
+    return m_sample.contains(name) ? m_sample[name].toArray()
+                                   : QJsonDocument::fromJson(usual).array();
+}
+
+QJsonDocument FakeJira::boardAnswer(const QByteArray& path) const
+{
+    if (path == "/rest/agile/1.0/board") {
+        const QJsonArray boards =
+            part("boards"_L1, R"([{"id":7,"name":"PAY board","type":"scrum"}])");
+        return QJsonDocument(QJsonObject{{u"values"_s, boards}, {u"isLast"_s, true}});
+    }
+    if (path == "/rest/agile/1.0/board/7/configuration") {
+        const QJsonArray columns = part("columns"_L1, R"([
+            {"name":"To do","statuses":[{"id":"1"}]},
+            {"name":"In progress","statuses":[{"id":"2"}]},
+            {"name":"In review","statuses":[{"id":"3"}]},
+            {"name":"Done","statuses":[{"id":"4"}]}])");
+        return QJsonDocument(
+            QJsonObject{{u"id"_s, 7}, {u"columnConfig"_s, QJsonObject{{u"columns"_s, columns}}}});
+    }
+    if (path == "/rest/agile/1.0/board/7/sprint") {
+        const QJsonArray sprints = part("sprints"_L1, R"([{"id":31,"name":"Payments 31",
+            "state":"active","startDate":"2026-12-14T12:00:00.000Z",
+            "endDate":"2026-12-28T12:00:00.000Z"}])");
+        return QJsonDocument(QJsonObject{{u"values"_s, sprints}, {u"isLast"_s, true}});
+    }
+    if (path == "/rest/software/1.0/board/7/issue" ||
+        path == "/rest/software/1.0/board/7/sprint/31/issue")
+        return QJsonDocument(
+            QJsonObject{{u"issues"_s, m_sample["issues"_L1]}, {u"isLast"_s, true}});
+    return {};
+}
+
+QJsonDocument FakeJira::ticketAnswer(const Request& request) const
 {
     const QByteArray path = request.path.first(
         request.path.contains('?') ? request.path.indexOf('?') : request.path.size());
     const QJsonArray issues = m_sample["issues"_L1].toArray();
     if (path == "/rest/api/3/project/search")
-        return {{u"values"_s, m_sample["spaces"_L1]}, {u"isLast"_s, true}};
+        return QJsonDocument(
+            QJsonObject{{u"values"_s, m_sample["spaces"_L1]}, {u"isLast"_s, true}});
+    if (path == "/rest/api/3/myself")
+        return QJsonDocument(QJsonObject{{u"displayName"_s, u"Mara Roth"_s}});
+    if (path == "/rest/api/3/filter/favourite")
+        return QJsonDocument(
+            part("filters"_L1, R"([{"name":"High priority","jql":"priority = High"}])"));
+    if (path == "/rest/api/3/status")
+        return QJsonDocument::fromJson(R"([
+            {"id":"1","name":"To do","statusCategory":{"key":"new"}},
+            {"id":"2","name":"In progress","statusCategory":{"key":"indeterminate"}},
+            {"id":"3","name":"In review","statusCategory":{"key":"indeterminate"}},
+            {"id":"4","name":"Done","statusCategory":{"key":"done"}}])");
+    if (path == "/rest/api/3/issue/bulkfetch") {
+        // Tickets that are gone are left out, like Jira does.
+        QJsonArray found;
+        for (const QJsonValue& issue : issues) {
+            if (request.body["issueIdsOrKeys"_L1].toArray().contains(issue["key"_L1]))
+                found.append(issue);
+        }
+        return QJsonDocument(QJsonObject{{u"issues"_s, found}});
+    }
+    if (const QJsonDocument board = boardAnswer(path); !board.isNull())
+        return board;
     if (path == "/rest/api/3/search/jql") {
         // Pages of 100, like Jira. The token is where the next page starts.
         const int from = request.body["nextPageToken"_L1].toString().toInt();
@@ -60,7 +131,7 @@ QJsonObject FakeJira::ticketAnswer(const Request& request) const
         QJsonObject answer{{u"issues"_s, page}, {u"isLast"_s, from + 100 >= issues.size()}};
         if (from + 100 < issues.size())
             answer["nextPageToken"_L1] = QString::number(from + 100);
-        return answer;
+        return QJsonDocument(answer);
     }
     for (const QJsonValue& value : issues) {
         QJsonObject issue = value.toObject();
@@ -68,7 +139,7 @@ QJsonObject FakeJira::ticketAnswer(const Request& request) const
             continue;
         issue["names"_L1] = m_sample["names"_L1];
         issue["schema"_L1] = m_sample["schema"_L1];
-        return issue;
+        return QJsonDocument(issue);
     }
     return {};
 }
@@ -126,8 +197,8 @@ void FakeJira::answer(QTcpSocket* socket, const Request& request)
         send(socket, 401, R"({"errorMessages":["Sign in first"]})");
         return;
     }
-    if (const QJsonObject reply = ticketAnswer(request); !reply.isEmpty()) {
-        send(socket, 200, QJsonDocument(reply).toJson(QJsonDocument::Compact));
+    if (const QJsonDocument reply = ticketAnswer(request); !reply.isNull()) {
+        send(socket, 200, reply.toJson(QJsonDocument::Compact));
         return;
     }
     const auto found = m_comments.find(request.path);

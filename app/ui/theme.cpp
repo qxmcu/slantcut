@@ -2,7 +2,9 @@
 
 #include <QApplication>
 #include <QFontDatabase>
+#include <QHash>
 #include <QPalette>
+#include <QToolTip>
 
 using namespace Qt::StringLiterals;
 
@@ -13,56 +15,69 @@ namespace
 {
 bool dark = false;
 
-const Colors lightColors{
-    .pane = QColor(0xffffff),
-    .navigation = QColor(0xf1f3f4),
-    .raised = QColor(0xf1f3f4),
-    .hover = QColor(0xeceff1),
-    .pressed = QColor(0xdfe3e6),
-    .selection = QColor(0xe5f0ee),
-    .text = QColor(0x1b1f23),
-    .secondaryText = QColor(0x646c75),
-    .line = QColor(0xdfe2e5),
-    .controlLine = QColor(0xc3c8cd),
-    .accent = QColor(0x0f6b5c),
-    .accentHover = QColor(0x0c5a4d),
-    .accentPressed = QColor(0x094a3f),
-    .onAccent = QColor(0xffffff),
-    .link = QColor(0x0f6b5c),
-    .danger = QColor(0xb3261e),
-    .statusGrey = QColor(0x59616a),
-    .statusBlue = QColor(0x1f5fa8),
-    .statusGreen = QColor(0x24703a),
-    .statusYellow = QColor(0x855600),
-    .statusRed = QColor(0xb3261e),
-    .statusPurple = QColor(0x6b46b0),
+const Colors darkColors{
+    .background = QColor(0x151619),
+    .side = QColor(0x101114),
+    .line = QColor(0x292b30),
+    .hover = QColor(0x212327),
+    .card = QColor(0x1c1e22),
+    .text = QColor(0xf0f1f4),
+    .muted = QColor(0xa0a5b0),
+    .body = QColor(0xcdd0d8),
+    .accent = QColor(0x66dabb),
+    .select = QColor(0x19312e),
+    .red = QColor(0xff9284),
+    .blue = QColor(0x80b5ff),
+    .purple = QColor(0xb79afa),
+    .amber = QColor(0xedbb65),
+    .progress = QColor(0x3b3b3b),
+    .progressLine = QColor(0x858585),
 };
 
-const Colors darkColors{
-    .pane = QColor(0x16191c),
-    .navigation = QColor(0x1c2023),
-    .raised = QColor(0x22272b),
-    .hover = QColor(0x262b30),
-    .pressed = QColor(0x31373d),
-    .selection = QColor(0x1d302d),
-    .text = QColor(0xe4e7ea),
-    .secondaryText = QColor(0xa0a8b0),
-    .line = QColor(0x343a40),
-    .controlLine = QColor(0x4a5259),
-    .accent = QColor(0x4fb8a5),
-    .accentHover = QColor(0x63c6b4),
-    .accentPressed = QColor(0x3fa593),
-    .onAccent = QColor(0x0d1f1b),
-    .link = QColor(0x5cc4b1),
-    .danger = QColor(0xf28b82),
-    .statusGrey = QColor(0xaab2ba),
-    .statusBlue = QColor(0x82b4f0),
-    .statusGreen = QColor(0x7cc98f),
-    .statusYellow = QColor(0xe0b050),
-    .statusRed = QColor(0xf28b82),
-    .statusPurple = QColor(0xb89cf0),
+const Colors lightColors{
+    .background = QColor(0xffffff),
+    .side = QColor(0xf8f9fa),
+    .line = QColor(0xe7e8ec),
+    .hover = QColor(0xeff0f3),
+    .card = QColor(0xffffff),
+    .text = QColor(0x191b21),
+    .muted = QColor(0x656b77),
+    .body = QColor(0x393e49),
+    .accent = QColor(0x087968),
+    .select = QColor(0xe5f5f0),
+    .red = QColor(0xc03e32),
+    .blue = QColor(0x286bc1),
+    .purple = QColor(0x7953c8),
+    .amber = QColor(0x975d00),
+    .progress = QColor(0xefefef),
+    .progressLine = QColor(0x76, 0x76, 0x76, 0x80),
 };
+
+const PersonColors people[]{
+    {QColor(0xd3c3fa), QColor(0x53388e)}, {QColor(0xffcfb2), QColor(0x914123)},
+    {QColor(0xb4dafa), QColor(0x215580)}, {QColor(0xb4e4db), QColor(0x216154)},
+    {QColor(0xf2c2d8), QColor(0x8a3653)},
+};
+
+QFont makeFont(const TextStyle& style)
+{
+    QFont font(style.family == Family::Inter ? u"Inter Variable"_s : u"Geist"_s);
+    const qreal scale = fontScale(style);
+    font.setPixelSize(qRound(style.size / scale));
+    font.setVariableAxis("wght", float(style.weight));
+    font.setLetterSpacing(QFont::AbsoluteSpacing, style.spacing / scale);
+    // Text keeps the same width on every system and at every scale.
+    font.setHintingPreference(QFont::PreferNoHinting);
+    if (style.tabular)
+        font.setFeature("tnum", 1);
+    return font;
+}
 } // namespace
+
+qreal fontScale(const TextStyle& style)
+{
+    return style.size == qRound(style.size) ? 1 : 0.5;
+}
 
 const Colors& colors()
 {
@@ -79,149 +94,54 @@ bool isDark()
     return dark;
 }
 
+PersonColors personColors(const QString& name)
+{
+    // These numbers give the people in the sample tickets the colours they have in the design.
+    quint32 sum = 40;
+    for (const QChar c : name)
+        sum = sum * 51 + c.unicode();
+    return people[sum % std::size(people)];
+}
+
+QColor closest(const QColor& chosen)
+{
+    const Colors& now = colors();
+    if (!chosen.isValid() || chosen.hsvSaturationF() < 0.25F)
+        return now.muted;
+    const int hue = chosen.hsvHue();
+    if (hue < 20 || hue >= 320)
+        return now.red;
+    if (hue < 70)
+        return now.amber;
+    if (hue < 185)
+        return now.accent;
+    return hue < 245 ? now.blue : now.purple;
+}
+
 QColor highlightedText()
 {
     return lightColors.text;
 }
 
-QFont textFont(int size, QFont::Weight weight)
+QColor spaceBadge()
 {
-    QFont font(u"Inter"_s);
-    font.setPixelSize(size);
-    font.setWeight(weight);
-    return font;
+    return QColor(0x3179db);
 }
 
-QFont numberFont(int size)
+QColor onSpaceBadge()
 {
-    QFont font = textFont(size);
-    font.setFeature("tnum", 1);
-    return font;
+    return QColor(0xffffff);
 }
 
-QFont headingFont(int size, QFont::Weight weight)
+QColor backdrop()
 {
-    QFont font(u"Geist"_s);
-    font.setPixelSize(size);
-    font.setWeight(weight);
-    return font;
+    return QColor(0, 0, 0, 0x77);
 }
 
-QFont bodyFont()
+QColor cardShadow()
 {
-    return textFont(bodyText);
+    return QColor(0, 0, 0, 3);
 }
-
-QFont codeFont()
-{
-    QFont font = QFontDatabase::systemFont(QFontDatabase::FixedFont);
-    font.setPixelSize(normalText);
-    return font;
-}
-
-namespace
-{
-// Written once with names in place of values, so light and dark cannot drift apart.
-constexpr QStringView controls = uR"(
-QToolTip { background: @raised; color: @text; border: 1px solid @line; padding: 4px; }
-QMainWindow, QWidget[look="pane"] { background: @pane; }
-QWidget[look="navigation"], QListWidget[look="navigation"] { background: @navigation; }
-QWidget[look="topBar"] { background: @pane; border-bottom: 1px solid @line; }
-QWidget[look="statusBar"] { background: @pane; border-top: 1px solid @line; }
-QSplitter::handle { background: @line; }
-QScrollArea { border: none; background: @pane; }
-
-QLabel { color: @text; }
-QLabel[look="secondary"] { color: @secondaryText; }
-QLabel[look="error"] { color: @danger; }
-
-QPushButton {
-    color: @text; background: transparent; border: 1px solid transparent;
-    border-radius: 4px; padding: 0 12px; min-height: 30px; max-height: 30px;
-}
-QPushButton:hover { background: @hover; border-color: @line; }
-QPushButton:pressed { background: @pressed; }
-QPushButton:focus { border-color: @accent; }
-QPushButton:disabled { color: @secondaryText; background: transparent; border-color: transparent; }
-QPushButton::menu-indicator { image: none; width: 0; }
-QPushButton[look="main"] { background: @accent; color: @onAccent; border-color: @accent; }
-QPushButton[look="main"]:hover { background: @accentHover; border-color: @accentHover; }
-QPushButton[look="main"]:pressed { background: @accentPressed; }
-QPushButton[look="main"]:focus { border-color: @text; }
-QPushButton[look="main"]:disabled { background: @pressed; color: @secondaryText; border-color: @pressed; }
-QPushButton[look="tab"] { color: @secondaryText; border-radius: 0; padding: 0 0; border: none; border-bottom: 2px solid transparent; }
-QPushButton[look="tab"]:hover { color: @text; background: transparent; }
-QPushButton[look="tab"]:checked { color: @accent; border-bottom-color: @accent; }
-QPushButton[look="tab"]:focus { background: @hover; }
-QPushButton[look="field"] { text-align: left; padding: 0 7px; }
-QPushButton[look="field"][isEmpty="true"] { color: @secondaryText; }
-QPushButton[look="outline"] { border-color: @controlLine; }
-QPushButton[look="outline"]:focus { border-color: @accent; }
-QPushButton[look="flush"] { padding: 0; border: none; }
-QPushButton[look="flush"]:hover { background: transparent; color: @accent; }
-QPushButton[look="flush"]:focus { color: @accent; }
-QPushButton[look="input"] { text-align: left; color: @secondaryText; border-color: @controlLine; }
-QPushButton[look="input"]:hover { background: @hover; }
-QPushButton[look="input"]:focus { border-color: @accent; }
-QPushButton[group="0"] { color: @statusGrey; }
-QPushButton[group="1"] { color: @statusBlue; }
-QPushButton[group="2"] { color: @statusGreen; }
-
-QLineEdit {
-    color: @text; background: @pane; border: 1px solid @controlLine; border-radius: 4px;
-    padding: 0 12px; min-height: 30px; max-height: 30px;
-    selection-background-color: @accent; selection-color: @onAccent;
-}
-QLineEdit:hover { border-color: @secondaryText; }
-QLineEdit:focus { border-color: @accent; }
-
-QListView { border: none; background: @pane; outline: none; }
-QListWidget::item { color: @text; border: 1px solid transparent; border-radius: 4px; padding: 0 12px; }
-QListWidget::item:hover { background: @hover; }
-QListWidget::item:disabled { color: @secondaryText; background: transparent; }
-QListWidget::item:selected { background: @selection; color: @text; }
-QListWidget::item:selected:active:focus { border-color: @accent; }
-QListWidget[look="navigation"]::item:hover:!disabled { background: @pressed; }
-QListWidget[look="navigation"]::item:selected { background: @pressed; }
-
-QWidget[look="commandMenu"] { background: @pane; border: 1px solid @controlLine; border-radius: 4px; }
-QMenu { background: @pane; color: @text; border: 1px solid @controlLine; padding: 4px; }
-QMenu::item { padding: 4px 24px; border-radius: 4px; }
-QMenu::item:selected { background: @hover; }
-QMenu::item:disabled { color: @secondaryText; }
-QMenu::separator { height: 1px; background: @line; margin: 4px; }
-)";
-
-QString styleSheet()
-{
-    const Colors& c = colors();
-    // Longer names first, so that "@accent" does not replace part of "@accentHover".
-    const std::pair<QStringView, QColor> names[]{
-        {u"@accentHover", c.accentHover},
-        {u"@accentPressed", c.accentPressed},
-        {u"@accent", c.accent},
-        {u"@secondaryText", c.secondaryText},
-        {u"@text", c.text},
-        {u"@navigation", c.navigation},
-        {u"@raised", c.raised},
-        {u"@hover", c.hover},
-        {u"@pressed", c.pressed},
-        {u"@selection", c.selection},
-        {u"@pane", c.pane},
-        {u"@line", c.line},
-        {u"@controlLine", c.controlLine},
-        {u"@onAccent", c.onAccent},
-        {u"@danger", c.danger},
-        {u"@statusGrey", c.statusGrey},
-        {u"@statusBlue", c.statusBlue},
-        {u"@statusGreen", c.statusGreen},
-    };
-    QString sheet = controls.toString();
-    for (const auto& [name, color] : names)
-        sheet.replace(name.toString(), color.name());
-    return sheet;
-}
-} // namespace
 
 void loadFonts()
 {
@@ -229,30 +149,54 @@ void loadFonts()
     if (loaded)
         return;
     loaded = true;
-    for (const QStringView font : {u"Inter-Regular", u"Inter-Medium", u"Inter-SemiBold",
-                                   u"Geist-Regular", u"Geist-Medium", u"Geist-SemiBold"})
+    for (const QStringView font : {u"Inter", u"Geist"})
         QFontDatabase::addApplicationFont(u":/fonts/%1.ttf"_s.arg(font));
+    QApplication::setFont(theme::font(text::normal));
+}
+
+quint64 id(const TextStyle& style)
+{
+    return quint64(style.size * 10) << 32 | quint64(style.weight) << 16 |
+           quint64(-style.spacing * 1000) << 2 | quint64(style.family == Family::Geist) << 1 |
+           quint64(style.tabular);
+}
+
+const QFont& font(const TextStyle& style)
+{
+    static QHash<quint64, QFont> made;
+    const quint64 key = id(style);
+    auto found = made.find(key);
+    if (found == made.end())
+        found = made.insert(key, makeFont(style));
+    return *found;
+}
+
+QFont codeFont()
+{
+    QFont font = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+    font.setPixelSize(qRound(text::normal.size));
+    return font;
 }
 
 void apply(QApplication& app)
 {
     loadFonts();
-    app.setFont(textFont(normalText));
-    app.setFont(headingFont(normalText, QFont::Medium), "QPushButton");
-    app.setFont(textFont(normalText), "QMenu");
-
-    QPalette palette = app.palette();
     const Colors& c = colors();
-    palette.setColor(QPalette::Window, c.pane);
-    palette.setColor(QPalette::Base, c.pane);
+    QPalette palette;
+    palette.setColor(QPalette::Window, c.background);
+    palette.setColor(QPalette::Base, c.background);
+    palette.setColor(QPalette::Button, c.background);
     palette.setColor(QPalette::WindowText, c.text);
     palette.setColor(QPalette::Text, c.text);
     palette.setColor(QPalette::ButtonText, c.text);
-    palette.setColor(QPalette::PlaceholderText, c.secondaryText);
+    palette.setColor(QPalette::PlaceholderText, c.muted);
     palette.setColor(QPalette::Highlight, c.accent);
-    palette.setColor(QPalette::HighlightedText, c.onAccent);
+    palette.setColor(QPalette::HighlightedText, c.side);
+    palette.setColor(QPalette::ToolTipBase, c.card);
+    palette.setColor(QPalette::ToolTipText, c.text);
     app.setPalette(palette);
-    app.setStyleSheet(styleSheet());
+    QToolTip::setPalette(palette);
+    QToolTip::setFont(font(text::meta));
 }
 
 } // namespace theme

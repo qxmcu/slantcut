@@ -1,17 +1,12 @@
 #pragma once
 
-#include "api/jira_client.h"
+#include "api/ticket_source.h"
+#include "ui/controls.h"
 
 #include <QUrl>
 #include <QWidget>
 
-class DetailsPane;
-class QButtonGroup;
-class QLabel;
-class QPushButton;
 class QScrollArea;
-class QStackedWidget;
-class QVBoxLayout;
 class RichTextEditor;
 class StatePane;
 
@@ -22,18 +17,25 @@ class CommentEditor : public QWidget
     Q_OBJECT
 
 public:
-    // The client must outlive this widget.
-    CommentEditor(JiraClient& client, const QString& ticket, const Comment& comment,
+    // The source must outlive this widget.
+    CommentEditor(TicketSource& source, const QString& ticket, const Comment& comment,
                   QWidget* parent = nullptr);
 
     RichTextEditor* editor() const
     {
         return m_editor;
     }
+    qreal naturalHeight(qreal width) const;
 
 signals:
     void saved(const Comment& comment);
     void closed();
+    void heightChanged();
+
+protected:
+    void paintEvent(QPaintEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
+    void keyPressEvent(QKeyEvent* event) override;
 
 private:
     void save();
@@ -42,75 +44,124 @@ private:
     void useTheirs();
     void setBusy(bool busy);
     void showMessage(const QString& text, bool isError);
+    void setSaveName(const QString& name);
+    void arrange();
 
-    JiraClient& m_client;
+    TicketSource& m_source;
     QString m_ticket;
     Comment m_base;
 
-    QLabel* m_message;
-    QLabel* m_mineTitle;
+    Label* m_message;
+    Label* m_mineTitle;
     RichTextEditor* m_editor;
-    QWidget* m_theirsPane;
-    QLabel* m_theirsTitle;
+    Label* m_theirsTitle;
     RichTextEditor* m_theirs;
-    QPushButton* m_save;
-    QPushButton* m_useTheirs;
-    QPushButton* m_cancel;
+    Button* m_save;
+    Button* m_useTheirs;
+    Button* m_cancel;
 };
 
-// One ticket: title, description and activity, with its details on the right.
+// One ticket: title, fields, description and comments.
 class TicketView : public QWidget
 {
     Q_OBJECT
 
 public:
-    // Without a client the view stays empty. The client must outlive this widget.
-    TicketView(JiraClient* client, const QUrl& site, QWidget* parent = nullptr);
+    // The source must outlive this widget. Without a site there is no page to open in Jira.
+    TicketView(TicketSource& source, const QUrl& site, QWidget* parent = nullptr);
 
     void open(const QString& key);
     void close();
     void reload();
-    // Draws the open ticket again after a change of theme.
-    void refreshLooks();
     QString key() const
     {
         return m_key;
     }
     QUrl address() const;
+    // For the keyboard when the list is hidden.
+    void focusPage();
+    void setStarred(bool isStarred);
     // A comment is open for editing, so the ticket must not be replaced.
     bool isEditing() const;
+    // Applies the colours of the theme to the open texts.
+    void updateColors();
 
-    QByteArray saveLayout() const;
-    void restoreLayout(const QByteArray& layout);
+signals:
+    void starClicked();
+    void focusModeClicked();
+    // Asks for another value. Only when the source can be edited.
+    void fieldClicked(TicketEditing::Field field, const QString& current);
+    void changed();
+    void linkActivated(const QUrl& link);
+    // History and logged work: who and when, then what.
+    void entriesRequested(const QString& title, const QList<std::pair<QString, QString>>& entries,
+                          bool hasMore);
+
+protected:
+    void resizeEvent(QResizeEvent* event) override;
 
 private:
-    enum class Activity { Comments, History, Work };
+    struct Field {
+        Label* name;
+        QWidget* value;
+        // Puts the value into its cell.
+        std::function<void(const QRectF& cell)> place;
+    };
+    struct CommentRow {
+        QWidget* row;
+        Comment comment;
+        std::function<qreal(qreal width)> height;
+        std::function<void(const QRectF& place)> place;
+    };
 
     void show(const Ticket& ticket);
-    void showActivity(Activity activity);
-    // Arranges the page now, so that it is never drawn half finished.
-    void settle();
+    void clear();
+    void buildFields();
+    void buildDetails();
+    void buildComments();
+    void addField(const QString& name, QWidget* value,
+                  const std::function<void(const QRectF&)>& place);
+    void addTextField(const TicketField& field);
     void addComment(const Comment& comment);
-    void addEntry(const QString& author, const QDateTime& time, const QString& text);
-    void editComment(QWidget* row, const Comment& comment);
+    void editComment(const Comment& comment);
+    void sendComment();
     void openInJira() const;
+    void showHistory();
+    void showWork();
+    // Puts everything in its place at once, so that the page is never drawn half finished.
+    void arrange();
 
-    JiraClient* m_client;
+    TicketSource& m_source;
     QUrl m_site;
     QString m_key;
     Ticket m_ticket;
     int m_request = 0;
+    bool m_isExpanded = false;
+    bool m_isStarred = false;
 
-    QStackedWidget* m_stack;
     StatePane* m_state;
-    QWidget* m_page;
     QScrollArea* m_scroll;
-    QLabel* m_place;
-    QLabel* m_title;
-    QWidget* m_description;
-    QVBoxLayout* m_descriptionLayout;
-    QButtonGroup* m_tabs;
-    QWidget* m_activity = nullptr;
-    QVBoxLayout* m_activityLayout;
-    DetailsPane* m_details;
+    QWidget* m_page;
+    Picture* m_id;
+    Button* m_star;
+    Button* m_focus;
+    Label* m_title;
+    QList<Field> m_fields;
+    QList<Button*> m_actions;
+    Button* m_more;
+    Picture* m_line;
+    Label* m_descriptionTitle;
+    Label* m_noDescription;
+    RichTextEditor* m_description = nullptr;
+    Label* m_commentsTitle;
+    Label* m_commentCount;
+    QList<CommentRow> m_comments;
+    CommentEditor* m_editor = nullptr;
+    QString m_edited;
+    Button* m_allComments;
+    // Where a comment is written, or a button to Jira when that is not possible here.
+    TextInput* m_write = nullptr;
+    Button* m_send = nullptr;
+    Button* m_writeInJira = nullptr;
+    Picture* m_writeBox;
 };

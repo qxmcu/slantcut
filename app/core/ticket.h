@@ -4,9 +4,11 @@
 #include <QJsonObject>
 #include <QList>
 #include <QString>
+#include <QStringList>
 
-// Jira gives every status one of these groups, whatever the status is called.
-enum class StatusGroup { ToDo, InProgress, Done };
+// Jira gives every status one of three groups, whatever the status is called. "Review" is not one
+// of them. Only the sample tickets have it.
+enum class StatusGroup { ToDo, InProgress, Review, Done };
 
 // What a list needs to show a ticket.
 struct TicketSummary {
@@ -18,6 +20,11 @@ struct TicketSummary {
     QString assignee;
     QDateTime created;
     QDateTime updated;
+    QString statusId = {};
+    QString type = {};
+    QString priority = {};
+    // The first component, or the first label when there is no component.
+    QString tag = {};
 };
 
 struct Comment {
@@ -55,6 +62,9 @@ struct Ticket {
     TicketSummary summary;
     // Empty when there is no description.
     QJsonObject description;
+    // The name of the field on this site, and the sprint the ticket is in now.
+    TicketField sprint;
+    // Everything else, for "More details".
     QList<TicketField> fields;
     QList<Comment> comments;
     QList<Change> history;
@@ -68,11 +78,45 @@ struct Ticket {
 struct Space {
     QString key;
     QString name;
+    // Jira uses other page addresses for spaces managed by their team.
+    bool isTeamManaged = false;
+    // The name of an icon in this app. Empty shows the first letter.
+    QString icon = {};
+};
+
+struct SavedFilter {
+    QString name;
+    QString jql;
+};
+
+struct BoardColumn {
+    QString name;
+    QStringList statusIds;
+    StatusGroup group = StatusGroup::ToDo;
+};
+
+struct Board {
+    // 0 when the space has no board.
+    int id = 0;
+    QString name;
+    bool hasSprints = false;
+    // Empty when no sprint is running.
+    QString sprint;
+    QDate start;
+    QDate end;
+    QList<BoardColumn> columns;
+    QStringList people;
+    QList<TicketSummary> tickets;
+    // Jira has more tickets than the app asked for.
+    bool hasMore = false;
 };
 
 namespace jira
 {
 
+// The fields a list needs, by their Jira names.
+QStringList summaryFields();
+StatusGroup readGroup(const QJsonObject& status);
 TicketSummary readSummary(const QJsonObject& issue);
 // Needs a reply that includes "names", "schema" and "changelog".
 Ticket readTicket(const QJsonObject& issue);

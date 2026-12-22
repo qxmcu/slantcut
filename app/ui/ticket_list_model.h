@@ -4,34 +4,27 @@
 
 #include <QAbstractListModel>
 #include <QSortFilterProxyModel>
-#include <optional>
 
 class TicketListModel : public QAbstractListModel
 {
     Q_OBJECT
 
 public:
-    enum Role {
-        KeyRole = Qt::UserRole + 1,
-        StatusRole,
-        StatusGroupRole,
-        InitialsRole,
-        AgeRole,
-        CreatedRole,
-        UpdatedRole,
-        NumberRole,
-    };
+    enum Role { KeyRole = Qt::UserRole + 1, TicketRole, CreatedRole, UpdatedRole, NumberRole };
 
     using QAbstractListModel::QAbstractListModel;
 
     void setTickets(const QList<TicketSummary>& tickets);
+    const QList<TicketSummary>& tickets() const
+    {
+        return m_tickets;
+    }
 
     int rowCount(const QModelIndex& parent = {}) const override;
     QVariant data(const QModelIndex& index, int role) const override;
 
     // "4m", "3h", "Mon" or "9 Jan".
     static QString shortAge(const QDateTime& time, const QDateTime& now);
-    static QString initials(const QString& name);
 
 private:
     QList<TicketSummary> m_tickets;
@@ -45,17 +38,16 @@ class TicketListFilter : public QSortFilterProxyModel
 public:
     explicit TicketListFilter(QObject* parent = nullptr);
 
-    void setWords(const QString& words);
-    void setGroup(std::optional<StatusGroup> group);
-    bool isNarrowed() const
+    // An empty name shows every status.
+    void setStatus(const QString& name);
+    QString status() const
     {
-        return !m_words.isEmpty() || m_group;
+        return m_status;
     }
 
 protected:
     bool filterAcceptsRow(int row, const QModelIndex& parent) const override;
 
 private:
-    QStringList m_words;
-    std::optional<StatusGroup> m_group;
+    QString m_status;
 };

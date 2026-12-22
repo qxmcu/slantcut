@@ -12,24 +12,37 @@ qt_add_library(slantcut_api STATIC
     api/jira_client.h
     api/jira_error.cpp
     api/jira_error.h
+    api/sample_source.cpp
+    api/sample_source.h
+    api/ticket_source.h
 )
 target_link_libraries(slantcut_api PUBLIC slantcut_core Qt6::Network PRIVATE slantcut_options)
 
 qt_add_library(slantcut_ui STATIC
-    ui/command_menu.cpp
-    ui/command_menu.h
-    ui/details_pane.cpp
-    ui/details_pane.h
+    ui/board_view.cpp
+    ui/board_view.h
+    ui/controls.cpp
+    ui/controls.h
+    ui/icons.cpp
+    ui/icons.h
     ui/main_window.cpp
     ui/main_window.h
     ui/navigation_pane.cpp
     ui/navigation_pane.h
+    ui/onboarding_view.cpp
+    ui/onboarding_view.h
+    ui/painting.cpp
+    ui/painting.h
+    ui/popup.cpp
+    ui/popup.h
     ui/rich_text_converter.cpp
     ui/rich_text_converter.h
     ui/rich_text_editor.cpp
     ui/rich_text_editor.h
     ui/rich_text_objects.cpp
     ui/rich_text_objects.h
+    ui/state_pane.cpp
+    ui/state_pane.h
     ui/theme.cpp
     ui/theme.h
     ui/ticket_list_delegate.cpp
@@ -47,16 +60,46 @@ target_include_directories(slantcut_ui PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(slantcut_ui PUBLIC slantcut_api Qt6::Widgets PRIVATE Qt6::Svg slantcut_options)
 
 set_source_files_properties("${PROJECT_SOURCE_DIR}/docs/logo.svg" PROPERTIES QT_RESOURCE_ALIAS logo.svg)
-qt_add_resources(slantcut_ui slantcut_pictures PREFIX "/" FILES "${PROJECT_SOURCE_DIR}/docs/logo.svg")
+qt_add_resources(slantcut_ui slantcut_logo PREFIX "/icons" FILES "${PROJECT_SOURCE_DIR}/docs/logo.svg")
+qt_add_resources(slantcut_ui slantcut_icons PREFIX "/icons" BASE resources/icons FILES
+    resources/icons/arrow-down-up.svg
+    resources/icons/arrow-up.svg
+    resources/icons/bug.svg
+    resources/icons/calendar-days.svg
+    resources/icons/chart-no-axes-column.svg
+    resources/icons/chevron-down.svg
+    resources/icons/chevron-right.svg
+    resources/icons/chevron-up.svg
+    resources/icons/chevrons-down.svg
+    resources/icons/chevrons-up.svg
+    resources/icons/circle-dashed.svg
+    resources/icons/circle-user-round.svg
+    resources/icons/columns-3.svg
+    resources/icons/credit-card.svg
+    resources/icons/equal.svg
+    resources/icons/flag.svg
+    resources/icons/inbox.svg
+    resources/icons/list-filter.svg
+    resources/icons/list.svg
+    resources/icons/maximize-2.svg
+    resources/icons/moon.svg
+    resources/icons/panel-left.svg
+    resources/icons/plus.svg
+    resources/icons/scan-eye.svg
+    resources/icons/search.svg
+    resources/icons/square-check.svg
+    resources/icons/star.svg
+    resources/icons/sun.svg
+)
 qt_add_resources(slantcut_ui slantcut_fonts PREFIX "/fonts" BASE resources FILES
     resources/Geist-LICENSE.txt
-    resources/Geist-Medium.ttf
-    resources/Geist-Regular.ttf
-    resources/Geist-SemiBold.ttf
+    resources/Geist.ttf
     resources/Inter-LICENSE.txt
-    resources/Inter-Medium.ttf
-    resources/Inter-Regular.ttf
-    resources/Inter-SemiBold.ttf
+    resources/Inter.ttf
+    resources/Lucide-LICENSE.txt
+)
+qt_add_resources(slantcut_api slantcut_samples PREFIX "/" BASE resources FILES
+    resources/sample-tickets.json
 )
 
 qt_add_executable(slantcut main.cpp)

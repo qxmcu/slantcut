@@ -2,23 +2,35 @@
 
 #include <QWidget>
 
-class QAction;
-class QLineEdit;
-class QMenu;
+class Button;
+class Label;
 
-// Search and Create, always at the top of the window.
 class TopBar : public QWidget
 {
     Q_OBJECT
 
 public:
-    TopBar(QAction* create, QAction* notifications, QMenu* settings, QWidget* parent = nullptr);
+    explicit TopBar(QWidget* parent = nullptr);
 
-    QLineEdit* search() const
-    {
-        return m_search;
-    }
+    // Where the user is. The space may be empty.
+    void setPlace(const QString& space, const QString& page);
+
+signals:
+    void sidebarClicked();
+    void searchClicked();
+    void createClicked();
+
+protected:
+    void paintEvent(QPaintEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
 
 private:
-    QLineEdit* m_search;
+    void arrange();
+
+    Button* m_sidebar;
+    Label* m_space;
+    Label* m_slash;
+    Label* m_page;
+    Button* m_search;
+    Button* m_create;
 };

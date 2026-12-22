@@ -1,9 +1,9 @@
+#include "api/jira_client.h"
 #include "core/adf_document.h"
 #include "fake_jira.h"
 #include "ui/rich_text_editor.h"
 #include "ui/ticket_view.h"
 
-#include <QLabel>
 #include <QPushButton>
 #include <QSignalSpy>
 #include <QTest>
@@ -68,7 +68,7 @@ void TicketViewTest::init()
 QPushButton* TicketViewTest::button(const QString& text) const
 {
     for (QPushButton* candidate : m_view->findChildren<QPushButton*>()) {
-        if (candidate->text() == text && candidate->isVisible())
+        if (candidate->accessibleName() == text && candidate->isVisible())
             return candidate;
     }
     return nullptr;
@@ -76,7 +76,7 @@ QPushButton* TicketViewTest::button(const QString& text) const
 
 bool TicketViewTest::isShown(const QString& text) const
 {
-    for (const QLabel* label : m_view->findChildren<QLabel*>()) {
+    for (const Label* label : m_view->findChildren<Label*>()) {
         if (label->isVisible() && label->text().contains(text))
             return true;
     }

@@ -3,6 +3,7 @@
 #include "core/adf_document.h"
 
 #include <QCoreApplication>
+#include <QJsonArray>
 #include <QLocale>
 
 using namespace Qt::StringLiterals;
@@ -61,6 +62,16 @@ QString customField(const QJsonObject& schema, QStringView type)
     return {};
 }
 
+TicketField readSprint(const QJsonObject& issue)
+{
+    const QString id =
+        customField(issue["schema"_L1].toObject(), u"com.pyxis.greenhopper.jira:gh-sprint");
+    if (id.isEmpty())
+        return {};
+    return {issue["names"_L1].toObject()[id].toString(),
+            currentSprint(issue["fields"_L1].toObject()[id].toArray())};
+}
+
 QList<TicketField> readFields(const QJsonObject& issue)
 {
     const QJsonObject fields = issue["fields"_L1].toObject();
@@ -69,21 +80,18 @@ QList<TicketField> readFields(const QJsonObject& issue)
     const QLocale locale;
 
     QList<TicketField> list{
-        {tr("Assignee"), person(fields["assignee"_L1])},
         {tr("Reporter"), person(fields["reporter"_L1])},
-        {tr("Priority"), named(fields["priority"_L1])},
+        {tr("Type"), named(fields["issuetype"_L1])},
     };
     if (const QJsonObject parent = fields["parent"_L1].toObject(); !parent.isEmpty())
         list.append({tr("Parent"), parent["key"_L1].toString()});
-    if (const QString id = customField(schema, u"com.pyxis.greenhopper.jira:gh-sprint");
-        !id.isEmpty())
-        list.append({names[id].toString(), currentSprint(fields[id].toArray())});
     if (const QString id = customField(schema, u"com.pyxis.greenhopper.jira:jsw-story-points");
         !id.isEmpty()) {
         const QJsonValue points = fields[id];
         list.append({names[id].toString(),
                      points.isDouble() ? locale.toString(points.toDouble(), 'g', 6) : QString()});
     }
+    list.append({tr("Components"), joined(fields["components"_L1].toArray())});
     list.append({tr("Fix versions"), joined(fields["fixVersions"_L1].toArray())});
     list.append({tr("Labels"), joined(fields["labels"_L1].toArray())});
     const QDate due = QDate::fromString(fields["duedate"_L1].toString(), Qt::ISODate);
@@ -93,22 +101,38 @@ QList<TicketField> readFields(const QJsonObject& issue)
 }
 } // namespace
 
+QStringList summaryFields()
+{
+    return {u"summary"_s, u"status"_s,    u"assignee"_s, u"project"_s,    u"created"_s,
+            u"updated"_s, u"issuetype"_s, u"priority"_s, u"components"_s, u"labels"_s};
+}
+
+StatusGroup readGroup(const QJsonObject& status)
+{
+    const QString group = named(status["statusCategory"_L1], "key"_L1);
+    return group == u"done"            ? StatusGroup::Done
+           : group == u"indeterminate" ? StatusGroup::InProgress
+                                       : StatusGroup::ToDo;
+}
+
 TicketSummary readSummary(const QJsonObject& issue)
 {
     const QJsonObject fields = issue["fields"_L1].toObject();
     const QJsonObject status = fields["status"_L1].toObject();
-    const QString group = named(status["statusCategory"_L1], "key"_L1);
+    const QString component = named(fields["components"_L1].toArray().first());
     return {
         .key = issue["key"_L1].toString(),
         .title = fields["summary"_L1].toString(),
         .space = named(fields["project"_L1]),
         .status = status["name"_L1].toString(),
-        .statusGroup = group == u"done"            ? StatusGroup::Done
-                       : group == u"indeterminate" ? StatusGroup::InProgress
-                                                   : StatusGroup::ToDo,
+        .statusGroup = readGroup(status),
         .assignee = person(fields["assignee"_L1]),
         .created = time(fields["created"_L1]),
         .updated = time(fields["updated"_L1]),
+        .statusId = status["id"_L1].toString(),
+        .type = named(fields["issuetype"_L1]),
+        .priority = named(fields["priority"_L1]),
+        .tag = component.isEmpty() ? fields["labels"_L1].toArray().first().toString() : component,
     };
 }
 
@@ -131,6 +155,7 @@ Ticket readTicket(const QJsonObject& issue)
     Ticket ticket;
     ticket.summary = readSummary(issue);
     ticket.description = fields["description"_L1].toObject();
+    ticket.sprint = readSprint(issue);
     ticket.fields = readFields(issue);
 
     const QJsonObject comments = fields["comment"_L1].toObject();
