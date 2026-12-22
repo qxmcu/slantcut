@@ -1,0 +1,29 @@
+# Packages added to a clean Ubuntu 22.04 image to check that the AppImage starts.
+
+# Part of every normal desktop. The AppImage expects the system to have these.
+fonts-dejavu-core
+fuse3
+libdbus-1-3
+libegl1
+libfontconfig1
+libfreetype6
+libgl1
+libglib2.0-0
+libice6
+libsm6
+libwayland-client0
+libx11-6
+libx11-xcb1
+libxcb-glx0
+libxcb-randr0
+libxcb-render0
+libxcb-shape0
+libxcb-shm0
+libxcb-sync1
+libxcb-xfixes0
+
+# Only for the check: virtual screens and screenshots.
+imagemagick
+weston
+xdotool
+xvfb

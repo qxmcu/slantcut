@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Slantcut
+GenericName=Slantcut for Jira
+Comment=Work with Jira Cloud. Not made by or affiliated with Atlassian.
+Exec=slantcut
+Icon=io.github.qxmcu.slantcut
+Terminal=false
+Categories=Office;ProjectManagement;
+StartupWMClass=slantcut
