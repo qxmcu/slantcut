@@ -1,0 +1,49 @@
+# Builds and tools
+/build/
+/dist/
+/.venv/
+/AppDir/
+*.AppImage
+*.dmg
+*.user
+CMakeUserPresets.json
+compile_commands.json
+__pycache__/
+node_modules/
+.wrangler/
+
+# Secrets
+.env
+.env.*
+.dev.vars
+.dev.vars.*
+*.pem
+*.key
+*.p8
+*.p12
+*.pfx
+*.cer
+*.mobileprovision
+*.keychain
+*.keychain-db
+credentials.json
+secrets.*
+
+# Local data
+*.sqlite
+*.sqlite3
+*.db
+*.log
+
+# Local notes
+CLAUDE.md
+CLAUDE.local.md
+PLAN.md
+.claude/
+setup-attribution.sh
+
+# System files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
