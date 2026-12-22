@@ -436,7 +436,7 @@ void BoardView::paintHeader(QPainter& painter, const QRectF& place) const
     constexpr qsizetype mostPeople = 8;
     const QStringList people = m_board.people.first(std::min(mostPeople, m_board.people.size()));
     const qreal size = theme::largeAvatar;
-    qreal x = top.right() - size - (people.size() - 1) * theme::board::avatarStep + 0.0;
+    qreal x = top.right() - size - qreal(people.size() - 1) * theme::board::avatarStep;
     const qreal peopleLeft = people.isEmpty() ? top.right() : x;
     for (const QString& person : people) {
         const QRectF circle(x, top.top() + (top.height() - size) / 2, size, size);
@@ -489,8 +489,8 @@ void BoardView::arrange()
         return;
     const qreal padding = theme::board::padding;
     const qreal room = m_scroll->width() - 2 * padding;
-    const qsizetype count = std::max<qsizetype>(1, m_lanes.size());
-    const qsizetype side = std::min<qsizetype>(count, theme::board::columns);
+    const qreal count = std::max(1.0, qreal(m_lanes.size()));
+    const qreal side = std::min(count, qreal(theme::board::columns));
     const qreal gap = theme::board::laneGap;
     // More than four columns keep the width of four and scroll sideways.
     const qreal wide = std::max(theme::board::smallestLane, (room - (side - 1) * gap) / side);
