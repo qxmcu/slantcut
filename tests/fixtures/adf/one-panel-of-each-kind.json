@@ -1,0 +1,91 @@
+{
+  "type": "doc",
+  "version": 1,
+  "content": [
+    {
+      "type": "panel",
+      "content": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "type": "text",
+              "text": "This is the info panel."
+            }
+          ]
+        }
+      ],
+      "attrs": {
+        "panelType": "info"
+      }
+    },
+    {
+      "type": "panel",
+      "content": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "type": "text",
+              "text": "This is the note panel."
+            }
+          ]
+        }
+      ],
+      "attrs": {
+        "panelType": "note"
+      }
+    },
+    {
+      "type": "panel",
+      "content": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "type": "text",
+              "text": "This is the success panel."
+            }
+          ]
+        }
+      ],
+      "attrs": {
+        "panelType": "success"
+      }
+    },
+    {
+      "type": "panel",
+      "content": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "type": "text",
+              "text": "This is the warning panel."
+            }
+          ]
+        }
+      ],
+      "attrs": {
+        "panelType": "warning"
+      }
+    },
+    {
+      "type": "panel",
+      "content": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "type": "text",
+              "text": "This is the error panel."
+            }
+          ]
+        }
+      ],
+      "attrs": {
+        "panelType": "error"
+      }
+    }
+  ]
+}
