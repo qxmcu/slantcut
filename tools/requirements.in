@@ -1,0 +1,4 @@
+aqtinstall==3.3.0
+clang-format==23.1.8
+cmake==4.5.1
+ninja==1.13.2
