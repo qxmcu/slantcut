@@ -1,13 +1,24 @@
-qt_add_executable(main_window_test unit/main_window_test.cpp)
-target_link_libraries(main_window_test PRIVATE slantcut_ui slantcut_options Qt6::Test)
-set_target_properties(main_window_test PROPERTIES MACOSX_BUNDLE FALSE)
+# slantcut_add_test(<file without .cpp> <libraries...>)
+function(slantcut_add_test file)
+    get_filename_component(name "${file}" NAME)
+    qt_add_executable(${name} "${file}.cpp")
+    target_link_libraries(${name} PRIVATE ${ARGN} slantcut_options Qt6::Test)
+    target_compile_definitions(${name} PRIVATE
+        SLANTCUT_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
+    set_target_properties(${name} PROPERTIES MACOSX_BUNDLE FALSE)
 
-add_test(NAME main_window_test COMMAND main_window_test)
-set_tests_properties(main_window_test PROPERTIES TIMEOUT 60)
-if(WIN32)
-    # Windows finds the Qt DLLs through PATH.
-    set_tests_properties(main_window_test PROPERTIES ENVIRONMENT_MODIFICATION
-        "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
-    # Without a console, Qt sends results to the debugger log instead of the test output.
-    set_property(TEST main_window_test APPEND PROPERTY ENVIRONMENT "QT_FORCE_STDERR_LOGGING=1")
-endif()
+    add_test(NAME ${name} COMMAND ${name})
+    set_tests_properties(${name} PROPERTIES TIMEOUT 60)
+    if(WIN32)
+        # Windows finds the Qt DLLs through PATH.
+        set_tests_properties(${name} PROPERTIES ENVIRONMENT_MODIFICATION
+            "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+        # Without a console, Qt sends results to the debugger log instead of the test output.
+        set_property(TEST ${name} APPEND PROPERTY ENVIRONMENT "QT_FORCE_STDERR_LOGGING=1")
+    endif()
+endfunction()
+
+slantcut_add_test(unit/adf_document_test slantcut_core)
+slantcut_add_test(unit/main_window_test slantcut_ui)
+slantcut_add_test(unit/rich_text_converter_test slantcut_ui)
+slantcut_add_test(ui/rich_text_editor_test slantcut_ui)

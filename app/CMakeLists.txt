@@ -1,9 +1,24 @@
+qt_add_library(slantcut_core STATIC
+    core/adf_document.cpp
+    core/adf_document.h
+)
+target_include_directories(slantcut_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(slantcut_core PUBLIC Qt6::Core PRIVATE slantcut_options)
+
 qt_add_library(slantcut_ui STATIC
     ui/main_window.cpp
     ui/main_window.h
+    ui/rich_text_converter.cpp
+    ui/rich_text_converter.h
+    ui/rich_text_editor.cpp
+    ui/rich_text_editor.h
+    ui/rich_text_objects.cpp
+    ui/rich_text_objects.h
+    ui/theme.cpp
+    ui/theme.h
 )
 target_include_directories(slantcut_ui PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(slantcut_ui PUBLIC Qt6::Widgets PRIVATE slantcut_options)
+target_link_libraries(slantcut_ui PUBLIC slantcut_core Qt6::Widgets PRIVATE slantcut_options)
 
 qt_add_executable(slantcut main.cpp)
 target_link_libraries(slantcut PRIVATE slantcut_ui slantcut_options)
