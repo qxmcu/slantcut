@@ -15,6 +15,8 @@ if(WIN32)
     include(InstallRequiredSystemLibraries)
     list(APPEND deploy_options NO_COMPILER_RUNTIME
         EXCLUDE_PLUGINS ${unused_plugins}
+        # Only for special touch tables.
+        EXCLUDE_PLUGIN_TYPES generic
         DEPLOY_TOOL_OPTIONS --no-system-d3d-compiler --no-system-dxc-compiler --no-opengl-sw)
 elseif(UNIX AND NOT APPLE)
     # Qt needs these, but desktops do not always have them. Everything else from the
@@ -38,6 +40,9 @@ elseif(UNIX AND NOT APPLE)
         RENAME io.github.qxmcu.slantcut.svg)
 endif()
 
+# Without this Qt writes the patterns above into its script without quotes. Their brackets then
+# split them into pieces that match every library of the system.
+qt_policy(SET QTP0007 NEW)
 qt_generate_deploy_app_script(TARGET slantcut OUTPUT_SCRIPT deploy_script ${deploy_options})
 install(SCRIPT "${deploy_script}")
 
