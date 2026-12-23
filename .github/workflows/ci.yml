@@ -47,9 +47,18 @@ jobs:
       - name: Check formatting
         run: cmake --build --preset linux --target format-check
       - name: Test on X11
+        env:
+          SLANTCUT_SCREENSHOTS: ${{ github.workspace }}/screens/x11
         run: tools/ci/with-linux-display.sh x11 ctest --preset linux
       - name: Test on Wayland
+        env:
+          SLANTCUT_SCREENSHOTS: ${{ github.workspace }}/screens/wayland
         run: tools/ci/with-linux-display.sh wayland ctest --preset linux
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: screens-linux
+          path: screens
       - name: Package
         run: |
           cmake --install build/linux
@@ -186,7 +195,14 @@ jobs:
           cmake --preset windows || exit /b
           cmake --build --preset windows || exit /b
       - name: Test
+        env:
+          SLANTCUT_SCREENSHOTS: ${{ github.workspace }}\screens
         run: ctest --preset windows
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: screens-windows
+          path: screens
       - name: Package
         run: |
           call "%VCVARS%" -vcvars_ver=14.44 || exit /b
