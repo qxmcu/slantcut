@@ -88,6 +88,20 @@ private:
     QElapsedTimer m_time;
 };
 
+// The computers that run CI pause at random, so one run says little. This is the share of frames
+// within the limit in the middle one of five runs.
+template <typename Measure> double usualShare(double limit, const char* what, Measure measure)
+{
+    QList<double> shares;
+    for (int run = 0; run < 5; ++run) {
+        const Times times = measure();
+        times.report(what);
+        shares.append(times.underLimit(limit));
+    }
+    std::ranges::sort(shares);
+    return shares[2];
+}
+
 // Sees every time a widget is drawn.
 class PaintWatch : public QObject
 {
@@ -290,9 +304,8 @@ void SpeedTest::scrollsTheList()
 {
     auto* view = list()->findChild<QListView*>();
     QCOMPARE_GT(view->verticalScrollBar()->maximum(), 500000);
-    const Times times = scroll(view->verticalScrollBar(), 97, 1000);
-    times.report("Scrolling 10,000 tickets");
-    QCOMPARE_GE(times.underLimit(SLANTCUT_FRAME_LIMIT), 99);
+    const auto roll = [&] { return scroll(view->verticalScrollBar(), 97, 1000); };
+    QCOMPARE_GE(usualShare(SLANTCUT_FRAME_LIMIT, "Scrolling 10,000 tickets", roll), 99);
 }
 
 void SpeedTest::scrollsALongTicket()
@@ -301,9 +314,8 @@ void SpeedTest::scrollsALongTicket()
     auto* area = ticket()->findChild<QScrollArea*>();
     QTRY_COMPARE_GT(area->verticalScrollBar()->maximum(), 5000);
     QTest::qWait(200);
-    const Times times = scroll(area->verticalScrollBar(), 97, 1000);
-    times.report("Scrolling a long ticket");
-    QCOMPARE_GE(times.underLimit(SLANTCUT_FRAME_LIMIT), 99);
+    const auto roll = [&] { return scroll(area->verticalScrollBar(), 97, 1000); };
+    QCOMPARE_GE(usualShare(SLANTCUT_FRAME_LIMIT, "Scrolling a long ticket", roll), 99);
 }
 
 void SpeedTest::scrollsABoard()
@@ -311,9 +323,8 @@ void SpeedTest::scrollsABoard()
     useBoard();
     auto* area = m_window->findChild<BoardView*>()->findChild<QScrollArea*>();
     QCOMPARE_GT(area->verticalScrollBar()->maximum(), 5000);
-    const Times times = scroll(area->verticalScrollBar(), 97, 1000);
-    times.report("Scrolling a board with 500 tickets");
-    QCOMPARE_GE(times.underLimit(SLANTCUT_FRAME_LIMIT), 99);
+    const auto roll = [&] { return scroll(area->verticalScrollBar(), 97, 1000); };
+    QCOMPARE_GE(usualShare(SLANTCUT_FRAME_LIMIT, "Scrolling a board with 500 tickets", roll), 99);
 }
 
 void SpeedTest::opensASavedTicket()
@@ -460,7 +471,7 @@ void SpeedTest::dragsACard()
 void SpeedTest::dragsTheEdgeOfTheList()
 {
     auto* edge = m_window->findChild<Edge*>();
-    const auto drag = [&](const char* what) {
+    const auto drag = [&] {
         QList<double> times;
         const QPoint middle = edge->mapToParent(edge->rect().center());
         QTest::mousePress(edge, Qt::LeftButton, {}, edge->rect().center());
@@ -475,16 +486,14 @@ void SpeedTest::dragsTheEdgeOfTheList()
             times.append(frame.end(i));
         }
         QTest::mouseRelease(edge, Qt::LeftButton);
-        const Times all(times);
-        all.report(what);
-        return all;
+        return Times(times);
     };
     // A screen that draws 60 pictures a second has 16.7 ms for each.
-    QCOMPARE_GE(drag("Dragging the edge of the list").underLimit(16.7), 99);
+    QCOMPARE_GE(usualShare(16.7, "Dragging the edge of the list", drag), 99);
     m_window->openTicket(longTicket);
     QTRY_COMPARE_GT(ticket()->findChild<QScrollArea*>()->verticalScrollBar()->maximum(), 5000);
     QTest::qWait(200);
-    QCOMPARE_GE(drag("Dragging the edge beside a long ticket").underLimit(16.7), 99);
+    QCOMPARE_GE(usualShare(16.7, "Dragging the edge beside a long ticket", drag), 99);
     // The words of a long ticket follow when the edge rests.
     const auto* area = ticket()->findChild<QScrollArea*>();
     QTRY_COMPARE(area->widget()->width(), area->width());

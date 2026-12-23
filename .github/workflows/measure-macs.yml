@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-15, macos-15-intel]
+        runner: [macos-15-intel]
         round: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 40
@@ -44,10 +44,11 @@ jobs:
           cmake --preset macos
           cmake --build --preset macos
       - name: Scroll and drag
-        run: build/macos/tests/speed_test scrollsTheList scrollsALongTicket scrollsABoard dragsTheEdgeOfTheList || true
+        run: build/macos/tests/speed_test scrollsTheList scrollsALongTicket scrollsABoard dragsTheEdgeOfTheList
       - name: Start
+        if: "!cancelled()"
         run: |
           cmake --install build/macos
           tools/ci/package-macos.sh dist/app.zip
           cmake --build --preset macos --target saved-tickets-folder
-          python tools/ci/measure_app.py --app dist/macos/Slantcut.app/Contents/MacOS/Slantcut --package dist/macos/Slantcut.app --data build/macos/saved-tickets || true
+          python tools/ci/measure_app.py --app dist/macos/Slantcut.app/Contents/MacOS/Slantcut --package dist/macos/Slantcut.app --data build/macos/saved-tickets

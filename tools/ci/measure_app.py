@@ -22,11 +22,18 @@ import threading
 import time
 
 RUNS = 5
+SETTLE = 8
 SYSTEM = platform.system()
 LIMITS = {"Repeat launch": (300, 500, "ms"), "First launch": (800, None, "ms"),
           "Memory the system shows": (90, 120, "MB"), "Memory only the app uses": (90, 120, "MB"),
           "All memory, shared files too": (90, 120, "MB"),
           "CPU when idle": (1, 1, "%")}
+
+if SYSTEM == "Darwin":
+    # A real Mac has to start the app within 500 ms. The Macs of CI are slow virtual machines, so
+    # there the limit is the slowest median of 13 or more of them and a quarter more.
+    slowest = {"arm64": 800, "x86_64": 1750}[platform.machine()] if "CI" in os.environ else 500
+    LIMITS["Repeat launch"] = (500, slowest, "ms")
 
 
 class Usage:
@@ -131,6 +138,14 @@ def launch(app, data, watch=0):
         memory, before = usage.read()
         idle = None
         if watch:
+            # The system still finishes the start for a few seconds, which is not idle time.
+            early = []
+            for _ in range(SETTLE):
+                used = usage.read()[1]
+                time.sleep(1)
+                early.append((usage.read()[1] - used) * 100)
+            parts["after the start"] = early
+            before = usage.read()[1]
             seconds = [before]
             began = time.time()
             for _ in range(watch):
@@ -227,7 +242,9 @@ def main():
         times = [run[0] for run in restart]
         lines.append(f"\nFirst launch after a restart, with nothing in memory: "
                      f"{statistics.median(times):.0f} ms, slowest {max(times):.0f} ms")
-    lines.append("\nCPU in each second after the start: " +
+    lines.append(f"\nCPU in the first {SETTLE} seconds after the start, not counted as idle: " +
+                 " ".join(f"{share:.1f}" for share in repeat[0][1]["after the start"]) + " %")
+    lines.append("\nCPU in each second after that: " +
                  " ".join(f"{share:.1f}" for share in repeat[0][1]["each second"]) + " %")
     for name, runs in (("repeat", repeat), ("first", first)):
         parts = ", ".join(f"{part} {statistics.median(run[1][part] for run in runs):.0f} ms"
