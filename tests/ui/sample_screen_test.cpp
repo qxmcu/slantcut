@@ -92,6 +92,8 @@ private:
 
 void SampleScreenTest::initTestCase()
 {
+    // Qt gives tests a screen setting that no Mac has, and letters are then too far apart.
+    QCoreApplication::setAttribute(Qt::AA_Use96Dpi, false);
     // Never the settings of the person running the tests.
     QStandardPaths::setTestModeEnabled(true);
     QSettings::setDefaultFormat(QSettings::IniFormat);
@@ -337,9 +339,7 @@ void SampleScreenTest::startsWithTwoChoices()
     m_window->show();
     QVERIFY(QTest::qWaitForWindowExposed(m_window.get()));
     QCOMPARE(m_window->findChildren<Button*>().size(), 2);
-    // Real sign-in is not in this version. That is said, instead of a button that does nothing.
-    QVERIFY(click(u"Connect Jira"_s));
-    QVERIFY(isShown(u"Sign-in is not ready yet"_s));
+    QVERIFY(named<Button>(u"Connect Jira"_s));
     QVERIFY(click(u"Try with sample tickets"_s));
     QTRY_VERIFY(ticket());
     QTRY_COMPARE(ticket()->key(), u"PAY-2418"_s);
@@ -351,23 +351,37 @@ void SampleScreenTest::explainsSignInProblems_data()
     using State = OnboardingView::State;
     QTest::addColumn<State>("state");
     QTest::addColumn<QString>("title");
-    QTest::addColumn<QString>("step");
+    QTest::addColumn<QStringList>("steps");
+    const QStringList again{u"Try again"_s};
     QTest::newRow("browser") << State::WaitingForBrowser << u"Finish in your browser"_s
-                             << u"Cancel"_s;
+                             << QStringList{u"Open the page again"_s,
+                                            u"My admin needs to approve this"_s, u"Cancel"_s};
+    QTest::newRow("no browser") << State::NoBrowser << u"Your browser did not open"_s
+                                << QStringList{u"Copy the address"_s, u"Cancel"_s};
+    QTest::newRow("finishing") << State::Finishing << u"Connecting to Jira"_s
+                               << QStringList{u"Cancel"_s};
     QTest::newRow("cancelled") << State::Cancelled << u"Sign-in was cancelled"_s
-                               << u"Connect Jira"_s;
-    QTest::newRow("offline") << State::Offline << u"You are offline"_s << u"Try again"_s;
+                               << QStringList{u"Connect Jira"_s};
+    QTest::newRow("offline") << State::Offline << u"You are offline"_s << again;
     QTest::newRow("no Jira") << State::NoAccess << u"No Jira on this account"_s
-                             << u"Use another account"_s;
+                             << QStringList{u"Use another account"_s};
     QTest::newRow("approval") << State::NeedsApproval << u"Your admin must approve this app"_s
-                              << u"Try again"_s;
+                              << QStringList{u"Copy message"_s, u"Try again"_s};
+    QTest::newRow("port") << State::PortBusy << u"Another app is in the way"_s << again;
+    QTest::newRow("too long") << State::TookTooLong << u"Sign-in took too long"_s << again;
+    QTest::newRow("clock") << State::WrongClock << u"Check the date and time"_s << again;
+    QTest::newRow("server") << State::ServerDown << u"Sign-in is not available right now"_s
+                            << again;
+    QTest::newRow("failed") << State::Failed << u"Sign-in did not work"_s << again;
+    QTest::newRow("ended") << State::SignInAgain << u"Sign in again"_s
+                           << QStringList{u"Connect Jira"_s};
 }
 
 void SampleScreenTest::explainsSignInProblems()
 {
     QFETCH(OnboardingView::State, state);
     QFETCH(QString, title);
-    QFETCH(QString, step);
+    QFETCH(QStringList, steps);
     m_window = std::make_unique<MainWindow>();
     m_window->show();
     auto* start = m_window->findChild<OnboardingView*>();
@@ -375,14 +389,12 @@ void SampleScreenTest::explainsSignInProblems()
     QVERIFY(isShown(title));
     QCOMPARE(isShown(u"We'll bring you back here."_s),
              state == OnboardingView::State::WaitingForBrowser);
-    int steps = 0;
+    QStringList shown;
     for (const Button* button : start->findChildren<Button*>()) {
-        if (!button->isVisible())
-            continue;
-        QCOMPARE(button->accessibleName(), step);
-        ++steps;
+        if (button->isVisible())
+            shown.append(button->accessibleName());
     }
-    QCOMPARE(steps, 1);
+    QCOMPARE(shown, steps);
 }
 
 void SampleScreenTest::asksForASite()
@@ -395,6 +407,7 @@ void SampleScreenTest::asksForASite()
     start->showSites({u"example-one.atlassian.net"_s, u"example-two.atlassian.net"_s});
     QVERIFY(click(u"example-two.atlassian.net"_s));
     QCOMPARE(chosen, 1);
+    QVERIFY(named<Button>(u"Cancel"_s));
 }
 
 void SampleScreenTest::takesScreenshots()

@@ -1,4 +1,5 @@
 #include "api/saved_source.h"
+#include "api/session.h"
 #include "platform/window_icon.h"
 #include "ui/main_window.h"
 #include "ui/ticket_list_pane.h"
@@ -86,10 +87,16 @@ int main(int argc, char* argv[])
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, folder);
     }
 
-    std::unique_ptr<SavedSource> saved;
-    if (const QString file = SavedSource::fileIn(folder); QFile::exists(file))
+    std::unique_ptr<TicketSource> saved;
+    if (const QString file = SavedSource::fileIn(folder);
+        !MainWindow::startsWithAccount() && QFile::exists(file))
         saved = std::make_unique<SavedSource>(file);
-    MainWindow window(saved.get(), QSettings().value("site"_L1).toUrl());
+    Session session({
+        .openStore = [] { return TokenStore::open(u"Jira sign-in"_s); },
+        .folder = folder,
+        .savedFiles = SavedSource::filesIn(folder),
+    });
+    MainWindow window(session, std::move(saved), QSettings().value("site"_L1).toUrl());
     if (startLog().isDebugEnabled())
         measureStart(window);
     if (!QSettings().contains("window"_L1))

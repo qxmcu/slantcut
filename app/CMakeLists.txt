@@ -9,7 +9,23 @@ qt_add_library(slantcut_core STATIC
 target_include_directories(slantcut_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(slantcut_core PUBLIC Qt6::Sql PRIVATE slantcut_options)
 
+qt_add_library(slantcut_platform STATIC platform/token_store.h)
+target_include_directories(slantcut_platform PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(slantcut_platform PUBLIC Qt6::Core PRIVATE slantcut_options)
+if(WIN32)
+    target_sources(slantcut_platform PRIVATE platform/token_store_windows.cpp)
+    target_link_libraries(slantcut_platform PRIVATE advapi32)
+elseif(APPLE)
+    target_sources(slantcut_platform PRIVATE platform/token_store_macos.cpp)
+    target_link_libraries(slantcut_platform PRIVATE "-framework CoreFoundation" "-framework Security")
+else()
+    target_sources(slantcut_platform PRIVATE platform/token_store_linux.cpp)
+    target_link_libraries(slantcut_platform PRIVATE Qt6::DBus)
+endif()
+
 qt_add_library(slantcut_api STATIC
+    api/auth_server.cpp
+    api/auth_server.h
     api/jira_client.cpp
     api/jira_client.h
     api/jira_error.cpp
@@ -18,13 +34,21 @@ qt_add_library(slantcut_api STATIC
     api/sample_source.h
     api/saved_source.cpp
     api/saved_source.h
+    api/session.cpp
+    api/session.h
+    api/sign_in.cpp
+    api/sign_in.h
+    api/sign_in_callback.cpp
+    api/sign_in_callback.h
     api/ticket_source.h
 )
-target_link_libraries(slantcut_api PUBLIC slantcut_core Qt6::Network PRIVATE slantcut_options)
+target_link_libraries(slantcut_api PUBLIC slantcut_core slantcut_platform Qt6::Network PRIVATE slantcut_options)
 
 qt_add_library(slantcut_ui STATIC
     ui/board_view.cpp
     ui/board_view.h
+    ui/browser_page.cpp
+    ui/browser_page.h
     ui/controls.cpp
     ui/controls.h
     ui/icons.cpp

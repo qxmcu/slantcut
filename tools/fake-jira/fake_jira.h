@@ -42,6 +42,15 @@ public:
         return m_requests;
     }
 
+protected:
+    // Handles a request before the usual answers. It can also change the request and return false.
+    virtual bool answerFirst(QTcpSocket*, Request&)
+    {
+        return false;
+    }
+    static void send(QTcpSocket* socket, int status, const QByteArray& body,
+                     const QByteArray& headers = {});
+
 private:
     void read(QTcpSocket* socket);
     void answer(QTcpSocket* socket, const Request& request);
@@ -49,8 +58,6 @@ private:
     QJsonDocument ticketAnswer(const Request& request) const;
     QJsonDocument boardAnswer(const QByteArray& path) const;
     QJsonArray part(QLatin1StringView name, const QByteArray& usual) const;
-    static void send(QTcpSocket* socket, int status, const QByteArray& body,
-                     const QByteArray& headers = {});
 
     QHash<QByteArray, QJsonObject> m_comments;
     QJsonObject m_sample;
