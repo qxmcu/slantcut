@@ -36,8 +36,8 @@ qreal cardHeight(const TicketSummary& ticket, qreal width)
 void paintCard(QPainter& painter, const QRectF& place, const TicketSummary& ticket, bool isLit)
 {
     const theme::Colors& colors = theme::colors();
-    paint::box(painter, place.translated(0, 1), theme::cardRadius, theme::cardShadow());
-    paint::box(painter, place.adjusted(-1, 0, 1, 2), theme::cardRadius + 1, theme::cardShadow());
+    paint::shadow(painter, place.translated(0, 1), theme::cardRadius, theme::cardShadow());
+    paint::shadow(painter, place.adjusted(-1, 0, 1, 2), theme::cardRadius + 1, theme::cardShadow());
     paint::box(painter, place, theme::cardRadius, isLit ? colors.hover : colors.card, colors.line);
     const qreal padding = theme::board::cardPadding;
     const QRectF inside = place.adjusted(padding, padding, -padding, -padding);
@@ -188,8 +188,7 @@ private:
             painter->save();
             // The shadow reaches a little outside the row.
             painter->setClipping(false);
-            paintCard(*painter, place,
-                      index.data(TicketListModel::TicketRole).value<TicketSummary>(),
+            paintCard(*painter, place, TicketListModel::ticket(index),
                       option.state & QStyle::State_MouseOver);
             if (option.state & QStyle::State_HasFocus)
                 paint::focusRing(*painter, place, theme::cardRadius);

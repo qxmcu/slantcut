@@ -534,9 +534,8 @@ void MainScreenTest::showsTheFirstTicketsBeforeTheRest()
 void MainScreenTest::keepsTheFirstTicketsWhenTheRestFail()
 {
     useManyTickets(60);
+    m_jira->failNext("POST", {.status = 503, .after = 1});
     openWindow();
-    connect(list()->model(), &QAbstractItemModel::modelReset, this,
-            [this] { m_jira->failNext("POST", {.status = 503}); });
     QVERIFY(waitForRows(20));
     QVERIFY(waitFor(u"Not updated."_s));
     QCOMPARE(list()->model()->rowCount(), 20);

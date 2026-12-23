@@ -23,6 +23,8 @@ public:
         bool dropConnection = false;
         // Applies the change but never answers, like a reply lost on the way back.
         bool neverAnswer = false;
+        // How many requests still work before this one.
+        int after = 0;
     };
 
     explicit FakeJira(QObject* parent = nullptr);

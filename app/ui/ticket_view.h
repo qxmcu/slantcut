@@ -5,6 +5,7 @@
 
 #include <QUrl>
 #include <QWidget>
+#include <chrono>
 
 class QScrollArea;
 class RichTextEditor;
@@ -141,6 +142,9 @@ private:
 
     StatePane* m_state;
     QScrollArea* m_scroll;
+    class QTimer* m_settle;
+    // The longest this ticket took so far.
+    std::chrono::nanoseconds m_arrangeTime{0};
     QWidget* m_page;
     Picture* m_id;
     Button* m_star;

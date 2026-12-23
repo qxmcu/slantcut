@@ -45,6 +45,28 @@ QVariant TicketListModel::data(const QModelIndex& index, int role) const
     }
 }
 
+// Asking the system for the name of a day takes longer than drawing the rest of a row.
+static QString dayName(QDate day, const QString& format)
+{
+    static QLocale language;
+    static QHash<std::pair<QDate, QString>, QString> known;
+    if (const QLocale now; now != language || known.size() > 2000) {
+        language = now;
+        known.clear();
+    }
+    QString& name = known[{day, format}];
+    if (name.isEmpty())
+        name = language.toString(day, format);
+    return name;
+}
+
+const TicketSummary& TicketListModel::ticket(const QModelIndex& index)
+{
+    const auto* filter = qobject_cast<const TicketListFilter*>(index.model());
+    const QModelIndex row = filter ? filter->mapToSource(index) : index;
+    return static_cast<const TicketListModel*>(row.model())->m_tickets[row.row()];
+}
+
 QString TicketListModel::shortAge(const QDateTime& time, const QDateTime& now)
 {
     if (!time.isValid())
@@ -58,10 +80,9 @@ QString TicketListModel::shortAge(const QDateTime& time, const QDateTime& now)
         return tr("%1h").arg(minutes / 60);
     const QDate day = time.toLocalTime().date();
     const QDate today = now.toLocalTime().date();
-    const QLocale locale;
     if (day.daysTo(today) < 7)
-        return locale.toString(day, u"ddd"_s);
-    return locale.toString(day, day.year() == today.year() ? u"d MMM"_s : u"d MMM yyyy"_s);
+        return dayName(day, u"ddd"_s);
+    return dayName(day, day.year() == today.year() ? u"d MMM"_s : u"d MMM yyyy"_s);
 }
 
 TicketListFilter::TicketListFilter(QObject* parent) : QSortFilterProxyModel(parent)

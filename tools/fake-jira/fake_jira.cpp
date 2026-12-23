@@ -183,7 +183,11 @@ void FakeJira::read(QTcpSocket* socket)
 
 void FakeJira::answer(QTcpSocket* socket, const Request& request)
 {
-    const Failure failure = m_failures.take(request.method);
+    Failure failure = m_failures.take(request.method);
+    if (failure.after > 0) {
+        --failure.after;
+        m_failures[request.method] = std::exchange(failure, {});
+    }
     if (failure.dropConnection) {
         socket->abort();
         return;

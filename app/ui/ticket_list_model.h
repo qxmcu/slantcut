@@ -23,6 +23,8 @@ public:
     int rowCount(const QModelIndex& parent = {}) const override;
     QVariant data(const QModelIndex& index, int role) const override;
 
+    // The ticket of a row of this model or of a filter over it, without making a copy.
+    static const TicketSummary& ticket(const QModelIndex& index);
     // "4m", "3h", "Mon" or "9 Jan".
     static QString shortAge(const QDateTime& time, const QDateTime& now);
 

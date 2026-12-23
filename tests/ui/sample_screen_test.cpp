@@ -402,6 +402,8 @@ void SampleScreenTest::takesScreenshots()
     if (!folder.isEmpty())
         QVERIFY(QDir().mkpath(folder));
     const auto save = [&](const QString& name) {
+        // The size of the design, also on a computer with a smaller screen.
+        m_window->resize(theme::windowWidth, theme::windowHeight);
         for (const auto& [theme, suffix] : {std::pair(MainWindow::Theme::Light, u"Light"_s),
                                             {MainWindow::Theme::Dark, u"Dark"_s}}) {
             m_window->setTheme(theme);

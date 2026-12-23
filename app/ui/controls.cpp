@@ -4,6 +4,7 @@
 #include <QAccessibleWidget>
 #include <QKeyEvent>
 #include <QMouseEvent>
+#include <QScrollArea>
 #include <QTimer>
 
 using namespace Qt::StringLiterals;
@@ -357,6 +358,9 @@ ScrollThumb::ScrollThumb(QAbstractScrollArea* area, Qt::Orientation orientation)
         m_hide->start();
         refresh();
     });
+    // The page also carries this along when it moves the other way.
+    connect(orientation == Qt::Vertical ? area->horizontalScrollBar() : area->verticalScrollBar(),
+            &QScrollBar::valueChanged, this, &ScrollThumb::refresh);
     area->installEventFilter(this);
     hide();
 }
@@ -375,9 +379,16 @@ bool ScrollThumb::eventFilter(QObject* watched, QEvent* event)
 void ScrollThumb::arrange()
 {
     const QSize room = m_area->size();
-    setGeometry(m_orientation == Qt::Vertical
-                    ? QRect(room.width() - thumbRoom, 0, thumbRoom, room.height())
-                    : QRect(0, room.height() - thumbRoom, room.width(), thumbRoom));
+    QRect place = m_orientation == Qt::Vertical
+                      ? QRect(room.width() - thumbRoom, 0, thumbRoom, room.height())
+                      : QRect(0, room.height() - thumbRoom, room.width(), thumbRoom);
+    // Qt moves the picture of a page that nothing lies on, and draws all of it again otherwise.
+    // As a part of the page, this only costs its own strip.
+    const auto* scroll = qobject_cast<QScrollArea*>(m_area);
+    QWidget* page = scroll && scroll->widget() ? scroll->widget() : m_area->viewport();
+    if (parentWidget() != page)
+        setParent(page);
+    setGeometry(place.translated(page->mapFrom(m_area, QPoint())));
     raise();
 }
 
@@ -385,10 +396,10 @@ void ScrollThumb::refresh()
 {
     const bool wanted =
         m_bar->maximum() > m_bar->minimum() && (m_isOver || m_grab || m_hide->isActive());
-    if (wanted && !isVisible()) {
+    if (wanted) {
         arrange();
         show();
-    } else if (!wanted) {
+    } else {
         hide();
     }
     update();

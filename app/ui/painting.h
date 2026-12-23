@@ -20,6 +20,8 @@ void text(QPainter& painter, qreal x, qreal top, qreal height, const QString& wo
 
 void box(QPainter& painter, const QRectF& place, qreal radius, const QColor& fill,
          const QColor& line = {});
+// The same without its middle, for a shadow under something that covers the middle anyway.
+void shadow(QPainter& painter, const QRectF& place, qreal radius, const QColor& color);
 void focusRing(QPainter& painter, const QRectF& place, qreal radius);
 void avatar(QPainter& painter, const QRectF& place, const QString& name);
 void status(QPainter& painter, const QPointF& corner, StatusGroup group);
@@ -51,6 +53,7 @@ public:
               Qt::Alignment alignment = Qt::AlignLeft, qreal width = 0) const;
 
 private:
+    void breakEvenly(const QString& words, qreal width, bool balanced);
     void breakAt(const QString& words, qreal width);
 
     theme::TextStyle m_style;

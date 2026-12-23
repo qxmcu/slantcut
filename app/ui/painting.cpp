@@ -7,6 +7,7 @@
 #include <QPainterPath>
 #include <QStaticText>
 #include <algorithm>
+#include <array>
 
 using namespace Qt::StringLiterals;
 
@@ -56,6 +57,51 @@ qreal onPixel(const QPainter& painter, qreal y)
     const qreal scale = painter.device()->devicePixelRatio();
     return qRound(y * scale) / scale;
 }
+
+void drawBox(QPainter& painter, const QRectF& place, qreal radius, const QColor& fill,
+             const QColor& line)
+{
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(line.isValid() ? QPen(line, 1) : QPen(Qt::NoPen));
+    painter.setBrush(fill.isValid() ? QBrush(fill) : QBrush());
+    const qreal inset = line.isValid() ? 0.5 : 0;
+    painter.drawRoundedRect(place.adjusted(inset, inset, -inset, -inset), radius - inset,
+                            radius - inset);
+}
+
+// Where an edge lies within its pixel, in steps too small to see.
+struct Edge {
+    int pixel;
+    int step;
+    static constexpr int steps = 64;
+
+    explicit Edge(qreal place)
+    {
+        const qint64 all = qRound64(place * steps);
+        pixel = int(all >= 0 ? all / steps : -((-all + steps - 1) / steps));
+        step = int(all - qint64(pixel) * steps);
+    }
+    qreal part() const
+    {
+        return qreal(step) / steps;
+    }
+};
+
+struct BoxLook {
+    std::array<int, 4> steps;
+    qreal radius;
+    qreal scale;
+    QRgb fill;
+    QRgb line;
+
+    bool operator==(const BoxLook&) const = default;
+    friend size_t qHash(const BoxLook& look, size_t seed = 0)
+    {
+        return qHashMulti(seed, look.steps[0], look.steps[1], look.steps[2], look.steps[3],
+                          look.radius, look.scale, look.fill, look.line);
+    }
+};
+
 } // namespace
 
 qreal width(const QString& words, const theme::TextStyle& style)
@@ -65,8 +111,16 @@ qreal width(const QString& words, const theme::TextStyle& style)
 
 QString elided(const QString& words, const theme::TextStyle& style, qreal width)
 {
-    return QFontMetricsF(theme::font(style))
-        .elidedText(words, Qt::ElideRight, (width + 0.5) / theme::fontScale(style));
+    using Look = std::pair<std::pair<quint64, QString>, qreal>;
+    static QCache<Look, QString> known(4000);
+    const Look look({theme::id(style), words}, width);
+    if (const QString* found = known.object(look))
+        return *found;
+    const QString made =
+        QFontMetricsF(theme::font(style))
+            .elidedText(words, Qt::ElideRight, (width + 0.5) / theme::fontScale(style));
+    known.insert(look, new QString(made));
+    return made;
 }
 
 qreal lineHeight(const theme::TextStyle& style)
@@ -93,15 +147,88 @@ void text(QPainter& painter, qreal x, qreal top, qreal height, const QString& wo
     painter.restore();
 }
 
+namespace
+{
+// Rounded corners are slow to draw and a board has hundreds. A small box is drawn once, and its
+// corners and sides are then used for every box with the same look.
+void drawPieces(QPainter& painter, const QRectF& place, qreal radius, const QColor& fill,
+                const QColor& line, bool hasMiddle)
+{
+    const QTransform& transform = painter.deviceTransform();
+    const qreal scale = transform.m11();
+    const QRectF pixels = transform.mapRect(place);
+    const int corner = qCeil((radius + 1) * scale) + 1;
+    if (transform.type() > QTransform::TxScale || scale <= 0 || transform.m22() != scale ||
+        pixels.width() < 2 * corner + 3 || pixels.height() < 2 * corner + 3 || !fill.isValid()) {
+        drawBox(painter, place, radius, fill, line);
+        return;
+    }
+    const Edge left(pixels.left());
+    const Edge top(pixels.top());
+    const Edge right(pixels.right());
+    const Edge bottom(pixels.bottom());
+    // Corner, one pixel of the side, corner.
+    const int size = 2 * corner + 1;
+    static QCache<BoxLook, QImage> known(500);
+    const BoxLook look{{left.step, top.step, right.step, bottom.step},
+                       radius,
+                       scale,
+                       fill.rgba(),
+                       line.isValid() ? line.rgba() : 0};
+    const QImage* small = known.object(look);
+    if (!small) {
+        auto* made = new QImage(size, size, QImage::Format_ARGB32_Premultiplied);
+        made->fill(Qt::transparent);
+        QPainter maker(made);
+        maker.scale(scale, scale);
+        const QPointF from(left.part(), top.part());
+        const QPointF to(size - 1 + right.part(), size - 1 + bottom.part());
+        drawBox(maker, QRectF(from / scale, to / scale), radius, fill, line);
+        maker.end();
+        known.insert(look, made);
+        small = made;
+    }
+    const int across = right.pixel + 1 - left.pixel - 2 * corner;
+    const int down = bottom.pixel + 1 - top.pixel - 2 * corner;
+    const std::array<std::array<int, 3>, 3> columns{
+        {{0, left.pixel, corner},
+         {corner, left.pixel + corner, across},
+         {corner + 1, left.pixel + corner + across, corner}}};
+    const std::array<std::array<int, 3>, 3> rows{{{0, top.pixel, corner},
+                                                  {corner, top.pixel + corner, down},
+                                                  {corner + 1, top.pixel + corner + down, corner}}};
+    painter.save();
+    // Whole pixels, so that nothing is blended or smoothed again.
+    painter.setRenderHint(QPainter::Antialiasing, false);
+    painter.setRenderHint(QPainter::SmoothPixmapTransform, false);
+    const QTransform back = transform.inverted();
+    for (const auto& [sourceY, y, height] : rows) {
+        for (const auto& [sourceX, x, width] : columns) {
+            const QRectF target = back.mapRect(QRectF(x, y, width, height));
+            if (sourceX == corner && sourceY == corner) {
+                if (hasMiddle)
+                    painter.fillRect(target, fill);
+                continue;
+            }
+            painter.drawImage(target, *small,
+                              QRectF(sourceX, sourceY, sourceX == corner ? 1 : corner,
+                                     sourceY == corner ? 1 : corner));
+        }
+    }
+    painter.restore();
+    painter.setRenderHint(QPainter::Antialiasing);
+}
+} // namespace
+
 void box(QPainter& painter, const QRectF& place, qreal radius, const QColor& fill,
          const QColor& line)
 {
-    painter.setRenderHint(QPainter::Antialiasing);
-    painter.setPen(line.isValid() ? QPen(line, 1) : QPen(Qt::NoPen));
-    painter.setBrush(fill.isValid() ? QBrush(fill) : QBrush());
-    const qreal inset = line.isValid() ? 0.5 : 0;
-    painter.drawRoundedRect(place.adjusted(inset, inset, -inset, -inset), radius - inset,
-                            radius - inset);
+    drawPieces(painter, place, radius, fill, line, true);
+}
+
+void shadow(QPainter& painter, const QRectF& place, qreal radius, const QColor& color)
+{
+    drawPieces(painter, place, radius, color, {}, false);
 }
 
 void focusRing(QPainter& painter, const QRectF& place, qreal radius)
@@ -242,6 +369,20 @@ QString initials(const QString& name)
 Lines::Lines(const QString& words, const theme::TextStyle& style, qreal lineHeight, qreal width,
              bool balanced)
     : m_style(style), m_lineHeight(lineHeight * style.size)
+{
+    // The same titles are broken again for every picture.
+    using Look = std::pair<std::pair<quint64, QString>, std::pair<qreal, bool>>;
+    static QCache<Look, QStringList> known(4000);
+    const Look look({theme::id(style), words}, {width, balanced});
+    if (const QStringList* lines = known.object(look)) {
+        m_lines = *lines;
+        return;
+    }
+    breakEvenly(words, width, balanced);
+    known.insert(look, new QStringList(m_lines));
+}
+
+void Lines::breakEvenly(const QString& words, qreal width, bool balanced)
 {
     breakAt(words, width);
     const qsizetype wanted = m_lines.size();

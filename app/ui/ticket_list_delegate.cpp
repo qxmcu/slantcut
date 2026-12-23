@@ -15,7 +15,7 @@ void TicketListDelegate::paint(QPainter* painter, const QStyleOptionViewItem& op
                                const QModelIndex& index) const
 {
     const theme::Colors& colors = theme::colors();
-    const auto ticket = index.data(TicketListModel::TicketRole).value<TicketSummary>();
+    const TicketSummary& ticket = TicketListModel::ticket(index);
     const QRectF row(option.rect.left(), option.rect.top(), option.rect.width(), rowHeight);
     painter->save();
     if (option.state & QStyle::State_Selected)

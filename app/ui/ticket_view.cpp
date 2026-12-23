@@ -5,17 +5,20 @@
 
 #include <QApplication>
 #include <QDesktopServices>
+#include <QElapsedTimer>
 #include <QKeyEvent>
 #include <QLocale>
 #include <QMouseEvent>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QTimer>
 
 using namespace Qt::StringLiterals;
 
 namespace
 {
 constexpr qreal messageLine = 1.5;
+constexpr std::chrono::milliseconds slowArrange{8};
 
 // Rich text to read, as tall as its content so that the whole ticket scrolls as one page.
 class RichTextView : public RichTextEditor
@@ -343,7 +346,8 @@ void CommentEditor::showMessage(const QString& text, bool isError)
 
 TicketView::TicketView(TicketSource& source, const QUrl& site, QWidget* parent)
     : QWidget(parent), m_source(source), m_site(site), m_state(new StatePane(this)),
-      m_scroll(new QScrollArea(this)), m_page(new QWidget), m_id(new Picture({}, m_page)),
+      m_scroll(new QScrollArea(this)), m_settle(new QTimer(this)), m_page(new QWidget),
+      m_id(new Picture({}, m_page)),
       m_star(Button::iconButton(tr("Star issue"), u"star"_s, m_page)),
       m_focus(Button::iconButton(tr("Focus mode"), u"maximize-2"_s, m_page)),
       m_title(new Label(theme::text::title, &theme::Colors::text, m_page)), m_more(nullptr),
@@ -376,6 +380,9 @@ TicketView::TicketView(TicketSource& source, const QUrl& site, QWidget* parent)
     m_scroll->setFocusPolicy(Qt::NoFocus);
     m_scroll->setWidget(m_page);
     m_page->setAccessibleName(tr("Ticket"));
+    m_settle->setSingleShot(true);
+    m_settle->setInterval(60);
+    connect(m_settle, &QTimer::timeout, this, &TicketView::arrange);
     new ScrollThumb(m_scroll);
 
     m_writeBox = new Picture(
@@ -511,6 +518,7 @@ void TicketView::updateColors()
 
 void TicketView::clear()
 {
+    m_arrangeTime = {};
     const auto remove = [](QWidget* widget) {
         if (!widget)
             return;
@@ -815,13 +823,21 @@ void TicketView::resizeEvent(QResizeEvent*)
 {
     m_state->setGeometry(rect());
     m_scroll->setGeometry(rect());
-    arrange();
+    // A very long ticket takes longer to arrange than the time between two pictures. While the
+    // edge of the list is dragged it follows the pointer, and the words follow when it rests.
+    if (m_arrangeTime > slowArrange && QGuiApplication::mouseButtons() != Qt::NoButton)
+        m_settle->start();
+    else
+        arrange();
 }
 
 void TicketView::arrange()
 {
     if (m_scroll->isHidden())
         return;
+    m_settle->stop();
+    QElapsedTimer time;
+    time.start();
     const qreal all = m_scroll->width();
     // The design changes with the width of the window, not of this page.
     const bool isNarrow = window()->width() <= theme::narrowWidth;
@@ -929,4 +945,5 @@ void TicketView::arrange()
     }
     y += theme::page::writeHeight + theme::page::bottom;
     m_page->resize(qRound(all), std::max(m_scroll->height(), qCeil(y)));
+    m_arrangeTime = std::max(m_arrangeTime, std::chrono::nanoseconds(time.nsecsElapsed()));
 }
