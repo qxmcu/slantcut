@@ -3,8 +3,9 @@
     python measure_app.py --app <program> --package <file or folder> --data <folder>
 
 --package is what the user downloads and --app is the program inside it. --data is a folder made
-by make-saved-tickets. Each first launch gets a new copy of the package and of the data. Linux and
-macOS also drop these files from memory before it. Windows has no command for that. A launch ends when the list and the open ticket are both on the screen.
+by make-saved-tickets. Each first launch gets a new copy of the package and of the data. On Linux
+and macOS these files are not in memory yet. Windows has no way to ask for that. A launch ends
+when the list and the open ticket are both on the screen.
 """
 import argparse
 import ctypes
@@ -75,7 +76,14 @@ class Usage:
             return int(answer[0]) / 2**20, int(answer[1]) / 1e7
 
 
-def launch(app, data, watch=0.0):
+def empty_window(program):
+    """How long macOS needs for a window with nothing in it."""
+    start = time.time() * 1000
+    answer = subprocess.run([str(program)], capture_output=True, text=True, check=True, timeout=60)
+    return int(answer.stdout) - start
+
+
+def launch(app, data, watch=0):
     """Starts the app once. Returns milliseconds to each part, memory in MB and idle CPU in %."""
     environment = {**os.environ, "QT_LOGGING_RULES": "slantcut.start.debug=true",
                    "QT_FORCE_STDERR_LOGGING": "1"}
@@ -105,9 +113,14 @@ def launch(app, data, watch=0.0):
         memory, before = usage.read()
         idle = None
         if watch:
+            seconds = [before]
             began = time.time()
-            time.sleep(watch)
-            idle = (usage.read()[1] - before) / (time.time() - began) * 100
+            for _ in range(watch):
+                time.sleep(1)
+                seconds.append(usage.read()[1])
+            idle = (seconds[-1] - before) / (time.time() - began) * 100
+            parts["each second"] = [(late - early) * 100
+                                    for early, late in zip(seconds, seconds[1:])]
         return max(parts["ticket"], parts["tickets"]), parts, memory, idle
     finally:
         process.terminate()
@@ -129,7 +142,7 @@ def forget(path):
 def copy(source, target):
     if SYSTEM == "Darwin":
         # Without this the copy would share its blocks, and its place in memory, with the original.
-        subprocess.run(["ditto", "--noclone", source, target], check=True)
+        subprocess.run(["ditto", "--noclone", "--nocache", source, target], check=True)
     elif source.is_file():
         shutil.copy(source, target)
     else:
@@ -145,20 +158,30 @@ def main():
     work = pathlib.Path(tempfile.mkdtemp(prefix="slantcut-"))
     try:
         copy(options.data, work / "data")
-        first = []
+        first, restart, empty = [], [], []
         for number in range(RUNS):
             folder = work / f"new{number}"
             folder.mkdir()
             copy(options.package, folder / options.package.name)
             copy(work / "data", folder / "data")
             inside = options.app.relative_to(options.package) if options.app != options.package else ""
-            if SYSTEM == "Darwin":
-                # Drops the files the system keeps in memory. Only CI machines allow it.
-                subprocess.run(["sudo", "-n", "purge"], capture_output=True)
             first.append(launch(folder / options.package.name / inside, folder / "data"))
+            if SYSTEM == "Darwin" and "CI" in os.environ:
+                # Empties the memory macOS keeps files in, its own included, like a restart does.
+                subprocess.run(["sudo", "-n", "purge"], check=True)
+                restart.append(launch(folder / options.package.name / inside, folder / "data"))
             shutil.rmtree(folder, ignore_errors=True)
         launch(options.app, work / "data")
-        repeat = [launch(options.app, work / "data", 5 if number else 15) for number in range(RUNS)]
+        if SYSTEM == "Darwin":
+            window = work / "empty-window"
+            subprocess.run(["clang++", "-std=c++20", "-framework", "Cocoa", "-o", window,
+                            pathlib.Path(__file__).with_name("empty-macos-window.mm")], check=True)
+            empty_window(window)
+        repeat = []
+        for number in range(RUNS):
+            repeat.append(launch(options.app, work / "data", 5 if number else 15))
+            if SYSTEM == "Darwin":
+                empty.append(empty_window(window))
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
@@ -175,6 +198,15 @@ def main():
                      f"{goal} {unit} | {f'{limit} {unit}' if limit else 'none'} |")
         if limit and median > limit:
             broken.append(f"{name} took {median:.{digits}f} {unit}. The limit is {limit} {unit}.")
+    if empty:
+        lines.append(f"\nAn empty window of macOS itself on this machine: "
+                     f"{statistics.median(empty):.0f} ms, slowest {max(empty):.0f} ms")
+    if restart:
+        times = [run[0] for run in restart]
+        lines.append(f"\nFirst launch after a restart, with nothing in memory: "
+                     f"{statistics.median(times):.0f} ms, slowest {max(times):.0f} ms")
+    lines.append("\nCPU in each second after the start: " +
+                 " ".join(f"{share:.1f}" for share in repeat[0][1]["each second"]) + " %")
     for name, runs in (("repeat", repeat), ("first", first)):
         parts = ", ".join(f"{part} {statistics.median(run[1][part] for run in runs):.0f} ms"
                           for part in ("window", "tickets", "ticket"))
