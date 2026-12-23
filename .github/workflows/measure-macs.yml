@@ -1,0 +1,53 @@
+name: Measure Macs
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  QT_VERSION: 6.12.1
+
+jobs:
+  measure:
+    name: ${{ matrix.runner }} ${{ matrix.round }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+        round: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_16.3.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: 3.12.10
+      - name: Install build tools
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install --quiet --require-hashes -r tools/requirements.txt
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: qt
+        with:
+          path: ~/Qt
+          key: qt-${{ env.QT_VERSION }}-macos-1
+      - name: Install Qt
+        if: steps.qt.outputs.cache-hit != 'true'
+        run: python -m aqt install-qt mac desktop $QT_VERSION clang_64 -m qtwebsockets --outputdir ~/Qt
+      - name: Build
+        run: |
+          cmake --preset macos
+          cmake --build --preset macos
+      - name: Scroll and drag
+        run: build/macos/tests/speed_test scrollsTheList scrollsALongTicket scrollsABoard dragsTheEdgeOfTheList || true
+      - name: Start
+        run: |
+          cmake --install build/macos
+          tools/ci/package-macos.sh dist/app.zip
+          cmake --build --preset macos --target saved-tickets-folder
+          python tools/ci/measure_app.py --app dist/macos/Slantcut.app/Contents/MacOS/Slantcut --package dist/macos/Slantcut.app --data build/macos/saved-tickets || true
