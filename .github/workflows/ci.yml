@@ -65,7 +65,7 @@ jobs:
           cmake --install build/linux
           tools/ci/package-linux.sh dist/Slantcut-linux-x64.AppImage
           cmake --build --preset linux --target saved-tickets-folder
-          ls -l dist
+          python tools/ci/check_size.py --download dist/Slantcut-linux-x64.AppImage --app build/AppDir --goal 25 --limit 45
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: saved-tickets
@@ -163,7 +163,7 @@ jobs:
         run: |
           cmake --install build/macos
           tools/ci/package-macos.sh dist/${{ matrix.file }}.zip
-          ls -l dist
+          python tools/ci/check_size.py --download dist/${{ matrix.file }}.zip --app dist/macos --goal 15 --limit 30
       - name: Start the packaged app
         if: "!cancelled()"
         run: tools/ci/check-macos-app.sh dist/${{ matrix.file }}.zip macos-${{ matrix.id }}.png
@@ -237,7 +237,8 @@ jobs:
         run: |
           call "%VCVARS%" -vcvars_ver=14.44 || exit /b
           cmake --install build/windows || exit /b
-          dir /s dist\windows
+          python -m zipfile -c dist/Slantcut-windows-x64.zip dist/windows/. || exit /b
+          python tools/ci/check_size.py --download dist/Slantcut-windows-x64.zip --app dist/windows --goal 12 --limit 30
       - name: Start the packaged app
         if: "!cancelled()"
         shell: pwsh

@@ -5,8 +5,9 @@ install(TARGETS slantcut
     BUNDLE DESTINATION .
     RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
 
-# Saved tickets use SQLite. The other plugins are for database servers.
-set(unused_plugins qsqlibase qsqlmimer qsqlmysql qsqloci qsqlodbc qsqlpsql)
+# Saved tickets use SQLite, and the other database plugins are for servers. The app draws its SVG
+# pictures itself and never opens icon files.
+set(unused_plugins qsqlibase qsqlmimer qsqlmysql qsqloci qsqlodbc qsqlpsql qico qsvg qsvgicon)
 set(deploy_options NO_TRANSLATIONS)
 
 if(WIN32)
@@ -39,3 +40,16 @@ endif()
 
 qt_generate_deploy_app_script(TARGET slantcut OUTPUT_SCRIPT deploy_script ${deploy_options})
 install(SCRIPT "${deploy_script}")
+
+if(APPLE)
+    # Qt's tool for the Mac cannot leave plugins out.
+    list(TRANSFORM unused_plugins REPLACE "(.+)" "lib\\1.dylib" OUTPUT_VARIABLE unused_files)
+    install(CODE "
+        set(plugins \"\${QT_DEPLOY_PREFIX}/Slantcut.app/Contents/PlugIns\")
+        foreach(name IN ITEMS ${unused_files})
+            file(GLOB found \"\${plugins}/*/\${name}\")
+            if(found)
+                file(REMOVE \${found})
+            endif()
+        endforeach()")
+endif()

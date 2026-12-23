@@ -26,6 +26,6 @@ libxcb-xfixes0
 imagemagick
 weston
 procps
-python3-minimal
+python3
 xdotool
 xvfb

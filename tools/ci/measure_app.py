@@ -3,9 +3,8 @@
     python measure_app.py --app <program> --package <file or folder> --data <folder>
 
 --package is what the user downloads and --app is the program inside it. --data is a folder made
-by make-saved-tickets. Each first launch gets a
-new copy of the package and of the data, so nothing is left in memory from the launch before.
-A launch ends when the list and the open ticket are both on the screen.
+by make-saved-tickets. Each first launch gets a new copy of the package and of the data. Linux and
+macOS also drop these files from memory before it. Windows has no command for that. A launch ends when the list and the open ticket are both on the screen.
 """
 import argparse
 import ctypes
