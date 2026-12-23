@@ -431,6 +431,8 @@ void MainWindow::openInJira(const QString& path) const
 {
     QUrl page = m_site;
     page.setPath(path);
+    // Starting a browser holds the app up, so the answer to the click is drawn first.
+    m_notice->repaint();
     QDesktopServices::openUrl(page);
 }
 

@@ -12,6 +12,7 @@
 #include "ui/ticket_view.h"
 
 #include <QAction>
+#include <QDesktopServices>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QJsonArray>
@@ -86,6 +87,10 @@ class SpeedTest : public QObject
 {
     Q_OBJECT
 
+public slots:
+    // Stands in for the web browser.
+    void openLink(const QUrl&) {}
+
 private slots:
     void initTestCase();
     void init();
@@ -132,6 +137,7 @@ private:
 void SpeedTest::initTestCase()
 {
     QStandardPaths::setTestModeEnabled(true);
+    QDesktopServices::setUrlHandler(u"https"_s, this, "openLink");
     QSettings::setDefaultFormat(QSettings::IniFormat);
     QCoreApplication::setOrganizationName(u"Slantcut"_s);
     QCoreApplication::setApplicationName(u"Test"_s);

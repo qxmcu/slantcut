@@ -12,6 +12,7 @@
 
 #include <QAbstractTextDocumentLayout>
 #include <QAction>
+#include <QDesktopServices>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
@@ -65,6 +66,14 @@ class MainScreenTest : public QObject
 {
     Q_OBJECT
 
+public slots:
+    // Stands in for the web browser.
+    void openLink(const QUrl& link)
+    {
+        m_opened = link;
+        m_wasNoticeDrawn = m_notice && m_notice->wasDrawn;
+    }
+
 private slots:
     void initTestCase();
     void init();
@@ -93,6 +102,7 @@ private slots:
     void changesThemeWithin100Milliseconds();
     void remembersTheLayout();
     void dragsTheEdgeOfTheList();
+    void saysThatJiraOpensBeforeItDoes();
     void formatsAges();
     void everyControlHasAName();
     void starsStayOnThisComputer();
@@ -131,6 +141,18 @@ private:
     {
         return m_window->findChild<Popup*>();
     }
+    // Remembers whether a widget was drawn.
+    struct DrawnWatch : QObject {
+        bool wasDrawn = false;
+        bool eventFilter(QObject*, QEvent* event) override
+        {
+            wasDrawn = wasDrawn || event->type() == QEvent::Paint;
+            return false;
+        }
+    };
+    QUrl m_opened;
+    DrawnWatch* m_notice = nullptr;
+    bool m_wasNoticeDrawn = false;
     QPushButton* button(const QString& text) const;
     QListView* list() const
     {
@@ -737,6 +759,23 @@ void MainScreenTest::dragsTheEdgeOfTheList()
     QCOMPARE(pane()->width(), wide - theme::list::widthStep);
     QTest::mouseDClick(edge(), Qt::LeftButton);
     QCOMPARE(pane()->width(), theme::list::largestWidth);
+}
+
+// Starting a browser can take a second, and until then nothing would answer the click.
+void MainScreenTest::saysThatJiraOpensBeforeItDoes()
+{
+    openWindow();
+    QVERIFY(waitForTicket(u"PAY-2418"_s));
+    DrawnWatch watch;
+    m_notice = &watch;
+    m_window->findChild<Notice*>()->installEventFilter(&watch);
+    QDesktopServices::setUrlHandler(u"http"_s, this, "openLink");
+    QTest::mouseClick(button(u"Create"_s), Qt::LeftButton);
+    QTRY_VERIFY(!m_opened.isEmpty());
+    QDesktopServices::unsetUrlHandler(u"http"_s);
+    m_notice = nullptr;
+    QCOMPARE(m_opened.path(), u"/secure/CreateIssue.jspa"_s);
+    QVERIFY(m_wasNoticeDrawn);
 }
 
 void MainScreenTest::formatsAges()
