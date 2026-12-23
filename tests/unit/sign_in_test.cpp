@@ -1,5 +1,6 @@
 #include "api/session.h"
 #include "fake_atlassian.h"
+#include "free_port.h"
 #include "memory_store.h"
 
 #include <QCryptographicHash>
@@ -87,10 +88,8 @@ void SignInTest::init()
     m_atlassian = std::make_unique<FakeAtlassian>();
     QVERIFY(m_atlassian->listen(QHostAddress::LocalHost));
     m_memory = std::make_shared<MemoryStore::Memory>();
-    QTcpServer free;
-    QVERIFY(free.listen(QHostAddress::LocalHost));
-    m_port = free.serverPort();
-    free.close();
+    m_port = freePort();
+    QVERIFY(m_port != 0);
     m_session = std::make_unique<Session>(Session::Setup{
         .signIn = {.page = QUrl(u"https://auth.example/authorize"_s),
                    .server = m_atlassian->address(),
@@ -194,7 +193,10 @@ void SignInTest::listensOnlyOnThisComputerAndOnlyWhileSigningIn()
     const auto canConnect = [this](const QHostAddress& address) {
         QTcpSocket socket;
         socket.connectToHost(address, m_port);
-        return socket.waitForConnected(1000);
+        if (!socket.waitForConnected(1000))
+            return false;
+        qInfo("Port %d answered port %d", socket.peerPort(), socket.localPort());
+        return true;
     };
     QVERIFY(!canConnect(QHostAddress::LocalHost));
     start();

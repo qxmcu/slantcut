@@ -1,5 +1,6 @@
 #include "api/session.h"
 #include "fake_atlassian.h"
+#include "free_port.h"
 #include "memory_store.h"
 #include "ui/controls.h"
 #include "ui/main_window.h"
@@ -171,10 +172,8 @@ void SignInScreenTest::init()
     m_address = m_atlassian->address();
     m_atlassian->setTickets(m_sample);
     m_memory = std::make_shared<MemoryStore::Memory>();
-    QTcpServer free;
-    QVERIFY(free.listen(QHostAddress::LocalHost));
-    m_port = free.serverPort();
-    free.close();
+    m_port = freePort();
+    QVERIFY(m_port != 0);
     open();
 }
 
