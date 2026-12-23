@@ -18,6 +18,7 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
+#include <functional>
 
 using namespace Qt::StringLiterals;
 
@@ -401,12 +402,14 @@ void SampleScreenTest::takesScreenshots()
     const QString folder = qEnvironmentVariable("SLANTCUT_SCREENSHOTS");
     if (!folder.isEmpty())
         QVERIFY(QDir().mkpath(folder));
-    const auto save = [&](const QString& name) {
+    const auto save = [&](const QString& name, const std::function<void()>& prepare = {}) {
         // The size of the design, also on a computer with a smaller screen.
         m_window->resize(theme::windowWidth, theme::windowHeight);
         for (const auto& [theme, suffix] : {std::pair(MainWindow::Theme::Light, u"Light"_s),
                                             {MainWindow::Theme::Dark, u"Dark"_s}}) {
             m_window->setTheme(theme);
+            if (prepare)
+                prepare();
             QTest::qWait(100);
             const QPixmap picture = m_window->grab();
             QVERIFY(!picture.isNull());
@@ -430,8 +433,13 @@ void SampleScreenTest::takesScreenshots()
         popup()->close();
         QTRY_VERIFY(!popup());
     }
-    run(u"Settings"_s);
-    save(u"Settings"_s);
+    // Opened again for each theme, because the box marks the theme it was opened with.
+    save(u"Settings"_s, [this] {
+        if (Popup* open = popup())
+            open->close();
+        QTRY_VERIFY(!popup());
+        run(u"Settings"_s);
+    });
 
     m_window = std::make_unique<MainWindow>();
     m_window->show();
