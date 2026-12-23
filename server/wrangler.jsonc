@@ -1,0 +1,26 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // This name is the only Worker these files can change.
+  "name": "slantcut-auth",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  // Cloudflare turns logs on for new Workers unless this says no.
+  "observability": {
+    "enabled": false,
+    "logs": { "enabled": false, "invocation_logs": false },
+    "traces": { "enabled": false }
+  },
+  "vars": {
+    // Not a secret. It is part of the address of every sign-in page.
+    "ATLASSIAN_CLIENT_ID": "lcdqgvl7SBraS7FeTFdCITOIUwTXOPx6"
+  },
+  "secrets": { "required": ["ATLASSIAN_CLIENT_SECRET"] },
+  // The numbers must not be used by any other Worker in the account, or they would share a count.
+  "ratelimits": [
+    { "name": "SIGN_IN_LIMIT", "namespace_id": "51837001", "simple": { "limit": 30, "period": 60 } },
+    // A whole office can share one address, and every open app refreshes about once an hour.
+    { "name": "REFRESH_LIMIT", "namespace_id": "51837002", "simple": { "limit": 300, "period": 60 } }
+  ]
+}
