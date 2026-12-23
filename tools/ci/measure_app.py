@@ -8,6 +8,7 @@ and macOS these files are not in memory yet. Windows has no way to ask for that.
 when the list and the open ticket are both on the screen.
 """
 import argparse
+import collections
 import ctypes
 import os
 import pathlib
@@ -23,11 +24,19 @@ import time
 RUNS = 5
 SYSTEM = platform.system()
 LIMITS = {"Repeat launch": (300, 500, "ms"), "First launch": (800, None, "ms"),
-          "Memory": (90, 120, "MB"), "CPU when idle": (1, 1, "%")}
+          "Memory the system shows": (90, 120, "MB"), "Memory only the app uses": (90, 120, "MB"),
+          "All memory, shared files too": (90, 120, "MB"),
+          "CPU when idle": (1, 1, "%")}
 
 
 class Usage:
-    """The memory and processor time of the app and everything it started."""
+    """The memory and processor time of the app and everything it started.
+
+    read() returns the processor time in seconds and three amounts of memory in MB:
+    "shown" is what the task manager of the system shows, which each system counts in its own way.
+    "own" is what only this app uses, also when the system has compressed it or moved it to disk.
+    "all" is everything of the app that is in memory, with every shared library counted in full.
+    """
 
     def __init__(self, process):
         self.process = process
@@ -45,12 +54,14 @@ class Usage:
             timebase = (ctypes.c_uint32 * 2)()
             ctypes.CDLL("/usr/lib/libSystem.dylib").mach_timebase_info(ctypes.byref(timebase))
             ticks = timebase[0] / timebase[1]
-            return values[7] / 2**20, (values[0] + values[1]) * ticks / 1e9
+            memory = {"shown": values[7] / 2**20, "own": values[7] / 2**20,
+                      "all": values[6] / 2**20}
+            return memory, (values[0] + values[1]) * ticks / 1e9
     elif SYSTEM == "Linux":
         # Memory shared between programs is divided among them. The AppImage runs a second program
         # that reads its files, which counts too.
         def read(self):
-            memory = seconds = 0
+            kilobytes, seconds = collections.Counter(), 0
             for folder in pathlib.Path("/proc").iterdir():
                 if not folder.name.isdigit():
                     continue
@@ -59,21 +70,28 @@ class Usage:
                     if int(values[3]) != self.process.pid:
                         continue
                     for line in (folder / "smaps_rollup").read_text().splitlines():
-                        if line.startswith("Pss:"):
-                            memory += int(line.split()[1])
+                        name, amount, *_ = line.split()
+                        if amount.isdigit():
+                            kilobytes[name] += int(amount)
                 except (OSError, IndexError):
                     continue
                 seconds += (int(values[11]) + int(values[12])) / os.sysconf("SC_CLK_TCK")
-            return memory / 1024, seconds
+            memory = {"shown": kilobytes["Pss:"], "all": kilobytes["Rss:"],
+                      "own": kilobytes["Private_Clean:"] + kilobytes["Private_Dirty:"] +
+                             kilobytes["Swap:"]}
+            return {name: amount / 1024 for name, amount in memory.items()}, seconds
     else:
         # What Task Manager shows as "Memory".
         def read(self):
             command = ("$p = Get-CimInstance Win32_PerfRawData_PerfProc_Process -Filter "
                        f"'IDProcess={self.process.pid}'; $q = Get-Process -Id {self.process.pid}; "
-                       "\"$($p.WorkingSetPrivate) $($q.TotalProcessorTime.Ticks)\"")
+                       "\"$($p.WorkingSetPrivate) $($q.PrivateMemorySize64) $($q.WorkingSet64) "
+                       "$($q.TotalProcessorTime.Ticks)\"")
             answer = subprocess.run(["powershell", "-NoProfile", "-Command", command],
                                     capture_output=True, text=True, check=True).stdout.split()
-            return int(answer[0]) / 2**20, int(answer[1]) / 1e7
+            memory = {name: int(amount) / 2**20
+                      for name, amount in zip(("shown", "own", "all"), answer)}
+            return memory, int(answer[3]) / 1e7
 
 
 def empty_window(program):
@@ -186,7 +204,11 @@ def main():
         shutil.rmtree(work, ignore_errors=True)
 
     results = {"Repeat launch": [run[0] for run in repeat], "First launch": [run[0] for run in first],
-               "Memory": [run[2] for run in repeat], "CPU when idle": [run[3] for run in repeat]}
+               
+               "Memory the system shows": [run[2]["shown"] for run in repeat],
+               "Memory only the app uses": [run[2]["own"] for run in repeat],
+               "All memory, shared files too": [run[2]["all"] for run in repeat],
+               "CPU when idle": [run[3] for run in repeat]}
     lines = [f"### {SYSTEM} {platform.machine()}, 10,000 saved tickets, {RUNS} runs", "",
              "| What | Median | Slowest or highest | Goal | Limit |", "|---|---|---|---|---|"]
     broken = []
