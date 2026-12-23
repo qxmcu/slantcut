@@ -11,6 +11,8 @@ compile_commands.json
 __pycache__/
 node_modules/
 .wrangler/
+/server/dist/
+/server/worker-configuration.d.ts
 
 # Secrets
 .env

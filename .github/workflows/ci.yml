@@ -16,6 +16,34 @@ env:
   QT_VERSION: 6.12.1
 
 jobs:
+  server:
+    name: Sign-in server
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Look for secrets in the repository
+        run: python3 tools/ci/check_no_secrets.py
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: server/.node-version
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - name: Install the tools
+        working-directory: server
+        run: npm ci --no-audit --no-fund
+      - name: Check types
+        working-directory: server
+        run: npm run check
+      - name: Test
+        working-directory: server
+        run: npm test
+      - name: Build without deploying
+        working-directory: server
+        run: npm exec -- wrangler deploy --dry-run --outdir dist
+
   linux:
     name: Linux x64
     runs-on: ubuntu-24.04
