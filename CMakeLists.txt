@@ -11,6 +11,10 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 # Every system must use the same Qt, so a different version is an error.
 find_package(Qt6 6.12.1 EXACT REQUIRED COMPONENTS Network Sql Svg Test Widgets)
+if(LINUX)
+    # Reaches the store for passwords of the desktop.
+    find_package(Qt6 6.12.1 EXACT REQUIRED COMPONENTS DBus)
+endif()
 qt_standard_project_setup(REQUIRES 6.12)
 
 add_library(slantcut_options INTERFACE)

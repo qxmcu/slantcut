@@ -37,8 +37,21 @@ std::function<void(const Value&)> deliver(QObject* receiver, std::function<void(
 }
 } // namespace
 
-JiraClient::JiraClient(const QUrl& site, const QByteArray& authorization, QObject* parent)
-    : TicketSource(parent), m_site(site), m_authorization(authorization), m_worker(new QObject)
+JiraClient::JiraClient(const QUrl& api, const QByteArray& authorization, QObject* parent)
+    : JiraClient(
+          api,
+          [authorization](const QByteArray& refused, QObject*, const Permit& done) {
+              if (refused.isEmpty())
+                  done({}, authorization);
+              else
+                  done(JiraError::signedOut(), {});
+          },
+          parent)
+{
+}
+
+JiraClient::JiraClient(const QUrl& api, Login login, QObject* parent)
+    : TicketSource(parent), m_api(api), m_login(std::move(login)), m_worker(new QObject)
 {
     m_worker->moveToThread(&m_thread);
     connect(&m_thread, &QThread::finished, m_worker, &QObject::deleteLater);
@@ -48,13 +61,13 @@ JiraClient::JiraClient(const QUrl& site, const QByteArray& authorization, QObjec
     // request.
     QMetaObject::invokeMethod(m_worker, [this] {
         m_network = new QNetworkAccessManager(m_worker);
-        if (m_site.scheme() != u"https")
+        if (m_api.scheme() != u"https")
             return;
         // Without this Qt would open a second connection for the first request.
         QSslConfiguration secure = QSslConfiguration::defaultConfiguration();
         secure.setAllowedNextProtocols(
             {QSslConfiguration::ALPNProtocolHTTP2, QSslConfiguration::NextProtocolHttp1_1});
-        m_network->connectToHostEncrypted(m_site.host(), quint16(m_site.port(443)), secure);
+        m_network->connectToHostEncrypted(m_api.host(), quint16(m_api.port(443)), secure);
     });
 }
 
@@ -72,45 +85,66 @@ void JiraClient::setTimeout(std::chrono::milliseconds timeout)
 void JiraClient::send(const QByteArray& method, const QString& path, const QJsonObject& body,
                       Handler handler, const QUrlQuery& query)
 {
-    QUrl address = m_site;
-    address.setPath(path, QUrl::TolerantMode);
+    QUrl address = m_api;
+    address.setPath(m_api.path() + path, QUrl::TolerantMode);
     address.setQuery(query);
     QNetworkRequest request(address);
-    request.setRawHeader("Authorization", m_authorization);
     request.setRawHeader("Accept", "application/json");
     request.setHeader(QNetworkRequest::ContentTypeHeader, u"application/json"_s);
-    request.setTransferTimeout(m_timeout);
+    request.setHeader(QNetworkRequest::UserAgentHeader, JiraError::userAgent());
     // Following a redirect could send the login to another server.
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
                          QNetworkRequest::ManualRedirectPolicy);
+    ask(method, request,
+        body.isEmpty() ? QByteArray() : QJsonDocument(body).toJson(QJsonDocument::Compact), {},
+        std::move(handler));
+}
 
-    const QByteArray data =
-        body.isEmpty() ? QByteArray() : QJsonDocument(body).toJson(QJsonDocument::Compact);
-    QNetworkReply* reply = m_network->sendCustomRequest(request, method, data);
-    connect(reply, &QNetworkReply::finished, m_worker, [reply, handler = std::move(handler)] {
-        reply->deleteLater();
-        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-        const QByteArray content = reply->readAll();
-        if (reply->error() == QNetworkReply::OperationCanceledError ||
-            reply->error() == QNetworkReply::TimeoutError) {
-            handler({JiraError::timeout(), {}});
-        } else if (status == 0 || (status < 300 && reply->error() != QNetworkReply::NoError)) {
-            handler({JiraError::offline(), {}});
-        } else if (status >= 300) {
-            handler(
-                {JiraError::fromStatus(status, content, reply->rawHeader("Retry-After").toInt()),
-                 {}});
-        } else {
-            const QJsonDocument document = QJsonDocument::fromJson(content);
-            // Some requests answer with a list instead of an object.
-            const QJsonObject json = document.isArray()
-                                         ? QJsonObject{{u"values"_s, document.array()}}
-                                         : document.object();
-            if (json.isEmpty())
-                handler({JiraError::badReply(), {}});
-            else
-                handler({{}, json});
+void JiraClient::ask(const QByteArray& method, const QNetworkRequest& request,
+                     const QByteArray& data, const QByteArray& refused, Handler handler)
+{
+    m_login(refused, m_worker, [=, this](const JiraError& error, const QByteArray& authorization) {
+        if (error) {
+            handler({error, {}});
+            return;
         }
+        QNetworkRequest allowed = request;
+        allowed.setRawHeader("Authorization", authorization);
+        allowed.setTransferTimeout(m_timeout);
+        QNetworkReply* reply = m_network->sendCustomRequest(allowed, method, data);
+        const auto clock = JiraError::watchClock(reply);
+        connect(reply, &QNetworkReply::finished, m_worker, [=, this] {
+            reply->deleteLater();
+            const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            const QByteArray content = reply->readAll();
+            if (*clock) {
+                handler({JiraError::wrongClock(), {}});
+            } else if (reply->error() == QNetworkReply::OperationCanceledError ||
+                       reply->error() == QNetworkReply::TimeoutError) {
+                handler({JiraError::timeout(), {}});
+            } else if (status == 0 || (status < 300 && reply->error() != QNetworkReply::NoError)) {
+                handler({JiraError::offline(), {}});
+            } else if (status == 401 && refused.isEmpty()) {
+                // Jira did nothing yet, so the request can be sent again with a new login.
+                ask(method, request, data, authorization, handler);
+            } else if (status == 401) {
+                handler({JiraError::accessRefused(), {}});
+            } else if (status >= 300) {
+                handler({JiraError::fromStatus(status, content,
+                                               reply->rawHeader("Retry-After").toInt()),
+                         {}});
+            } else {
+                const QJsonDocument document = QJsonDocument::fromJson(content);
+                // Some requests answer with a list instead of an object.
+                const QJsonObject json = document.isArray()
+                                             ? QJsonObject{{u"values"_s, document.array()}}
+                                             : document.object();
+                if (json.isEmpty())
+                    handler({JiraError::badReply(), {}});
+                else
+                    handler({{}, json});
+            }
+        });
     });
 }
 

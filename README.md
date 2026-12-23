@@ -1,6 +1,6 @@
 # Slantcut
 
-A desktop client for Jira Cloud on Windows, macOS and Linux. It is in early development. It can show sample tickets or tickets saved on this computer. Signing in to Jira is not possible yet.
+A desktop client for Jira Cloud on Windows, macOS and Linux. It is in early development. It can sign in to Jira, show your tickets and boards, and edit comments, or show sample tickets without an account.
 
 Slantcut is not made by or affiliated with Atlassian. Jira is a trademark of Atlassian.
 
@@ -46,6 +46,25 @@ ctest --preset macos
 ```
 
 Run `cmake --build --preset macos --target format` before committing.
+
+On Linux, the test of the password store needs a Secret Service such as GNOME Keyring or KWallet. Without one, set `SLANTCUT_PASSWORD_STORE=none`.
+
+## Sign-in server
+
+`server/` is a small Cloudflare Worker that adds the secret of the app when Slantcut signs in or renews a sign-in. It saves nothing and logs nothing. Its address is in `app/api/auth_server.cpp`. What Slantcut may do in Jira, and why, is in [docs/scopes.md](docs/scopes.md).
+
+With Node.js 26.15.1:
+
+```bash
+cd server
+npm ci
+npm run check
+npm test
+```
+
+The tests use a stand-in for Atlassian. The real secret is only in Cloudflare, never in this repository.
+
+`python3 tools/ci/check_no_secrets.py` looks for tokens and private data in everything git would add. Run it before you push.
 
 ## Measure
 

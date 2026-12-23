@@ -38,6 +38,8 @@ struct PersonColors {
 };
 
 const Colors& colors();
+// The colours of one theme, whichever is in use.
+const Colors& colors(bool dark);
 void setDark(bool dark);
 bool isDark();
 
@@ -294,6 +296,9 @@ inline constexpr qreal logoSize = 56;
 inline constexpr qreal width = 320;
 inline constexpr qreal lineGap = 28;
 inline constexpr qreal buttonHeight = 40;
+inline constexpr qreal messagePadding = 12;
+// On the page in the browser, from the top of the window.
+inline constexpr int pageTop = 30;
 } // namespace start
 
 } // namespace theme

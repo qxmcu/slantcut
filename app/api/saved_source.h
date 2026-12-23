@@ -18,6 +18,8 @@ public:
 
     // Where the saved tickets are inside a folder.
     static QString fileIn(const QString& folder);
+    // The same file and the ones SQLite keeps next to it, which hold tickets as well.
+    static QStringList filesIn(const QString& folder);
 
     void fetchTickets(const TicketQuery& query, QObject* receiver,
                       std::function<void(const TicketListReply&)> done) override;

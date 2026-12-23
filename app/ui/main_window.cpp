@@ -1,7 +1,9 @@
 #include "ui/main_window.h"
 
+#include "api/jira_client.h"
 #include "api/sample_source.h"
 #include "ui/board_view.h"
+#include "ui/browser_page.h"
 #include "ui/onboarding_view.h"
 #include "ui/popup.h"
 #include "ui/rich_text_editor.h"
@@ -35,10 +37,59 @@ bool isSafe(const QUrl& link)
     static const QStringList safe{u"https"_s, u"http"_s, u"mailto"_s};
     return link.isValid() && safe.contains(link.scheme());
 }
+
+// What the app remembers about the account. None of it is secret.
+std::optional<Account> lastAccount()
+{
+    const QSettings settings;
+    if (!settings.value("account/isSignedIn"_L1).toBool())
+        return {};
+    const Account account{settings.value("account/person"_L1).toString(),
+                          settings.value("account/name"_L1).toString(),
+                          settings.value("account/siteId"_L1).toString(),
+                          settings.value("account/site"_L1).toUrl()};
+    return account.siteId.isEmpty() ? std::nullopt : std::optional(account);
+}
+
+void remember(const Account& account, bool isSignedIn)
+{
+    QSettings settings;
+    settings.setValue("account/isSignedIn"_L1, isSignedIn);
+    settings.setValue("account/person"_L1, account.personId);
+    settings.setValue("account/name"_L1, account.personName);
+    settings.setValue("account/siteId"_L1, account.siteId);
+    settings.setValue("account/site"_L1, account.site);
+}
+
+void removeStars()
+{
+    QSettings settings;
+    settings.remove("starred"_L1);
+    settings.remove("stars"_L1);
+}
 } // namespace
 
+MainWindow::MainWindow(Session& session, std::unique_ptr<TicketSource> saved, const QUrl& savedSite)
+    : MainWindow(&session, saved.get(), savedSite, nullptr)
+{
+    m_saved = std::move(saved);
+    connectSession();
+    // A sign-out that could not delete everything goes on until it did.
+    if (QSettings().value("account/isLeaving"_L1).toBool()) {
+        m_session->signOut();
+    } else if (const std::optional<Account> account = lastAccount()) {
+        m_session->restore(*account);
+        showAccount(*account);
+    }
+}
+
 MainWindow::MainWindow(TicketSource* source, const QUrl& site, QWidget* parent)
-    : QMainWindow(parent), m_source(nullptr)
+    : MainWindow(nullptr, source, site, parent)
+{
+}
+
+MainWindow::MainWindow(Session* session, TicketSource* source, const QUrl& site, QWidget* parent)
+    : QMainWindow(parent), m_source(nullptr), m_session(session), m_starsKey(u"starred"_s)
 {
     theme::loadFonts();
     setWindowTitle(u"Slantcut"_s);
@@ -158,26 +209,243 @@ void MainWindow::addActions()
 void MainWindow::showOnboarding()
 {
     leaveTickets();
+    delete m_onboarding;
     for (const Command& command : std::as_const(m_commands))
         command.action->setEnabled(!command.needsTickets);
     m_onboarding = new OnboardingView(m_content);
     connect(m_onboarding, &OnboardingView::sampleClicked, this, &MainWindow::startSamples);
-    connect(m_onboarding, &OnboardingView::connectClicked, this,
-            [this] { m_onboarding->show(OnboardingView::State::NotAvailable); });
-    connect(m_onboarding, &OnboardingView::cancelClicked, this,
-            [this] { m_onboarding->show(OnboardingView::State::Cancelled); });
+    if (m_session)
+        connectOnboarding();
     m_onboarding->QWidget::show();
     arrange();
 }
 
+// Signing in and out
+
+void MainWindow::connectOnboarding()
+{
+    connect(m_onboarding, &OnboardingView::connectClicked, this, &MainWindow::startSignIn);
+    connect(m_onboarding, &OnboardingView::cancelClicked, this, [this] {
+        m_session->cancelSignIn();
+        m_onboarding->show(OnboardingView::State::Cancelled);
+    });
+    connect(m_onboarding, &OnboardingView::siteChosen, this, [this](int index) {
+        m_onboarding->show(OnboardingView::State::Finishing);
+        m_session->chooseSite(index);
+    });
+    connect(m_onboarding, &OnboardingView::openPageClicked, this, &MainWindow::openSignInPage);
+    connect(m_onboarding, &OnboardingView::copyPageClicked, this, [this] {
+        QGuiApplication::clipboard()->setText(m_signInPage.toString(QUrl::FullyEncoded));
+        m_onboarding->show(OnboardingView::State::WaitingForBrowser);
+        m_notice->show(tr("Address copied"));
+    });
+    connect(m_onboarding, &OnboardingView::approvalClicked, this,
+            [this] { m_onboarding->show(OnboardingView::State::NeedsApproval); });
+    connect(m_onboarding, &OnboardingView::copied, this,
+            [this] { m_notice->show(tr("Message copied")); });
+}
+
+void MainWindow::connectSession()
+{
+    connect(m_session, &Session::browserNeeded, this, [this](const QUrl& page) {
+        m_signInPage = page;
+        openSignInPage();
+    });
+    connect(m_session, &Session::browserReturned, this, [this] {
+        if (m_onboarding)
+            m_onboarding->show(OnboardingView::State::Finishing);
+    });
+    connect(m_session, &Session::sitesFound, this, [this](const QStringList& sites) {
+        if (!m_onboarding)
+            return;
+        m_onboarding->showSites(sites);
+        comeToFront();
+    });
+    connect(m_session, &Session::signInFailed, this, &MainWindow::showSignInProblem);
+    connect(m_session, &Session::signedIn, this, &MainWindow::finishSignIn);
+    connect(m_session, &Session::notKept, this, [this] {
+        showMessage(tr("Your sign-in could not be saved"),
+                    tr("You can go on working. Your system did not let Slantcut save the renewed "
+                       "sign-in, so you may have to sign in again after you close the app."));
+    });
+    connect(m_session, &Session::ended, this, &MainWindow::endSession);
+    connect(m_session, &Session::signedOut, this, [this](bool isClean) {
+        QSettings().setValue("account/isLeaving"_L1, !isClean);
+        if (!isClean)
+            showMessage(tr("Something is still on this computer"),
+                        tr("You are signed out, but Slantcut could not delete all of its saved "
+                           "data. It tries again the next time you open the app."));
+    });
+}
+
+void MainWindow::startSignIn()
+{
+    m_signInPage.clear();
+    m_onboarding->show(OnboardingView::State::WaitingForBrowser);
+    m_session->signIn(browserPages());
+}
+
+void MainWindow::openSignInPage()
+{
+    if (m_onboarding && !m_signInPage.isEmpty() && !QDesktopServices::openUrl(m_signInPage))
+        m_onboarding->show(OnboardingView::State::NoBrowser);
+}
+
+void MainWindow::showSignInProblem(SignInProblem problem)
+{
+    using State = OnboardingView::State;
+    if (!m_onboarding)
+        return;
+    const auto stateFor = [](SignInProblem found) {
+        switch (found) {
+        case SignInProblem::Cancelled:
+            return State::Cancelled;
+        case SignInProblem::PortBusy:
+            return State::PortBusy;
+        case SignInProblem::Offline:
+            return State::Offline;
+        case SignInProblem::TookTooLong:
+            return State::TookTooLong;
+        case SignInProblem::NoAccess:
+            return State::NoAccess;
+        case SignInProblem::NeedsApproval:
+            return State::NeedsApproval;
+        case SignInProblem::WrongClock:
+            return State::WrongClock;
+        case SignInProblem::ServerDown:
+            return State::ServerDown;
+        case SignInProblem::Failed:
+            break;
+        }
+        return State::Failed;
+    };
+    // Someone who is reading how to ask an admin has not stopped needing that.
+    if (problem == SignInProblem::TookTooLong && m_onboarding->state() == State::NeedsApproval)
+        return;
+    m_onboarding->show(stateFor(problem));
+    comeToFront();
+}
+
+void MainWindow::comeToFront()
+{
+    if (isMinimized())
+        showNormal();
+    raise();
+    activateWindow();
+    // Some systems do not let an app come forward by itself. This makes its icon ask for it.
+    QApplication::alert(this);
+}
+
+void MainWindow::finishSignIn(const Account& account, Session::Kept kept)
+{
+    const QString before = QSettings().value("account/person"_L1).toString();
+    if (!before.isEmpty() && before != account.personId)
+        removeStars();
+    remember(account, kept == Session::Kept::Yes);
+    // The new sign-in took the place of the one that could not be deleted. Finishing that sign-out
+    // at the next start would end this one.
+    if (kept == Session::Kept::Yes)
+        QSettings().remove("account/isLeaving"_L1);
+    showAccount(account);
+    comeToFront();
+    if (kept == Session::Kept::NoStore)
+        showMessage(tr("You stay signed in until you close Slantcut"),
+                    tr("This computer has no safe place for your sign-in, so Slantcut does not "
+                       "save it. To stay signed in, install GNOME Keyring or KWallet, then sign "
+                       "in again."));
+    else if (kept == Session::Kept::Refused)
+        showMessage(tr("You stay signed in until you close Slantcut"),
+                    tr("Your system did not let Slantcut save your sign-in. To stay signed in, "
+                       "sign out, sign in again and allow it when the system asks."));
+}
+
+void MainWindow::showAccount(const Account& account)
+{
+    leaveTickets();
+    m_needsSignIn = false;
+    m_starsKey = u"stars/"_s + account.siteId;
+    m_jira = std::make_unique<JiraClient>(
+        m_session->api(account), [session = m_session](const QByteArray& refused, QObject* receiver,
+                                                       const JiraClient::Permit& done) {
+            session->authorize(refused, receiver, [done](const Session::Permit& permit) {
+                done(permit.error, permit.authorization);
+            });
+        });
+    showTickets(m_jira.get(), account.site);
+}
+
+void MainWindow::endSession()
+{
+    // The account stays known, so that its stars are still here after signing in again.
+    QSettings().setValue("account/isSignedIn"_L1, false);
+    m_needsSignIn = true;
+    comeToFront();
+    if (m_ticket && m_ticket->isEditing()) {
+        showMessage(tr("Sign in again"),
+                    tr("Jira ended your sign-in. Your comment is still here. Copy it first, then "
+                       "open Settings and choose Sign in again."));
+        return;
+    }
+    showOnboarding();
+    m_onboarding->show(OnboardingView::State::SignInAgain);
+}
+
+void MainWindow::askToSignOut()
+{
+    if (m_ticket->isEditing()) {
+        m_notice->show(tr("Save or cancel your comment before you sign out."));
+        return;
+    }
+    auto* popup = new Popup(tr("Sign out"), m_content);
+    popup->addTitle(tr("Sign out of %1?").arg(m_site.host()));
+    popup->addText(tr("This removes your sign-in, saved tickets and stars from this computer. "
+                      "Nothing changes in Jira, but your stars cannot be brought back."));
+    Button* leave = Button::primary(tr("Sign out"), {}, popup);
+    Button* cancel = Button::plain(tr("Cancel"), popup);
+    popup->addButtons({leave, cancel});
+    connect(cancel, &Button::clicked, popup, &Popup::close);
+    connect(leave, &Button::clicked, popup, [this, popup] {
+        popup->close();
+        // Not from inside a view that is about to be deleted.
+        QTimer::singleShot(0, this, &MainWindow::signOut);
+    });
+    open(popup, cancel);
+}
+
+void MainWindow::signOut()
+{
+    showOnboarding();
+    removeStars();
+    QSettings settings;
+    settings.remove("account"_L1);
+    // Stays set until everything is gone, also when the app closes before that.
+    settings.setValue("account/isLeaving"_L1, true);
+    m_session->signOut();
+}
+
+void MainWindow::showMessage(const QString& title, const QString& text)
+{
+    auto* popup = new Popup(title, m_content);
+    popup->addTitle(title);
+    popup->addText(text);
+    Button* close = Button::primary(tr("OK"), {}, popup);
+    popup->addButtons({close});
+    connect(close, &Button::clicked, popup, &Popup::close);
+    open(popup, close);
+}
+
 void MainWindow::startSamples()
 {
+    // An answer from the browser must not replace the samples.
+    if (m_session)
+        m_session->cancelSignIn();
     m_samples = std::make_unique<SampleSource>();
     showTickets(m_samples.get(), {});
 }
 
 void MainWindow::leaveTickets()
 {
+    m_replies.reset();
     delete m_popup;
     for (QWidget* view : std::initializer_list<QWidget*>{m_navigation, m_topBar, m_list, m_ticket,
                                                          m_listEdge, m_board})
@@ -190,6 +458,9 @@ void MainWindow::leaveTickets()
     m_board = nullptr;
     m_source = nullptr;
     m_samples.reset();
+    m_saved.reset();
+    m_jira.reset();
+    m_starsKey = u"starred"_s;
 }
 
 void MainWindow::showTickets(TicketSource* source, const QUrl& site)
@@ -199,9 +470,10 @@ void MainWindow::showTickets(TicketSource* source, const QUrl& site)
         std::exchange(m_onboarding, nullptr)->deleteLater();
     }
     m_source = source;
+    m_replies = std::make_unique<QObject>();
     m_site = site;
     // Sample keys could be the same as real ones, so their stars are not kept.
-    m_starred = m_samples ? QStringList() : QSettings().value("starred"_L1).toStringList();
+    m_starred = m_samples ? QStringList() : QSettings().value(m_starsKey).toStringList();
     m_navigation = new NavigationPane(m_content);
     m_topBar = new TopBar(m_content);
     m_list = new TicketListPane(m_content);
@@ -215,18 +487,18 @@ void MainWindow::showTickets(TicketSource* source, const QUrl& site)
     // Asked for first, because the tickets are what the user waits for.
     openPage(NavigationPane::inbox());
     m_list->focusList();
-    m_source->fetchSpaces(this, [this](const SpacesReply& reply) {
-        if (reply.error || !m_navigation)
+    m_source->fetchSpaces(m_replies.get(), [this](const SpacesReply& reply) {
+        if (reply.error)
             return;
         m_navigation->setSpaces(reply.spaces);
         updatePlace();
     });
-    m_source->fetchFilters(this, [this](const FiltersReply& reply) {
-        if (!reply.error && m_navigation)
+    m_source->fetchFilters(m_replies.get(), [this](const FiltersReply& reply) {
+        if (!reply.error)
             m_navigation->setFilters(reply.filters);
     });
-    m_source->fetchPerson(this, [this](const PersonReply& reply) {
-        if (!reply.error && m_navigation)
+    m_source->fetchPerson(m_replies.get(), [this](const PersonReply& reply) {
+        if (!reply.error)
             m_navigation->setPerson(reply.name);
     });
 }
@@ -365,40 +637,42 @@ void MainWindow::loadList()
         break;
     }
     const bool isInbox = m_page.kind == Page::Kind::Inbox;
-    m_source->fetchTickets(
-        query, this, [this, isInbox, request = ++m_request](const TicketListReply& reply) {
-            if (request != m_request)
-                return;
-            // A refresh must not make the list shorter for a moment.
-            if (reply.isPartial && !m_list->tickets().isEmpty())
-                return;
-            const QString wanted = std::exchange(m_wantedTicket, {});
-            if (!reply.error) {
-                const QSignalBlocker quiet(wanted.isEmpty() ? nullptr : m_list);
-                m_list->showTickets(reply.tickets, reply.hasMore);
-                // The open ticket can be further down than the tickets that came first.
-                if (wanted.isEmpty() && m_list->currentKey().isEmpty()) {
-                    const QSignalBlocker isOpenAlready(m_list);
-                    m_list->select(m_ticket->key());
-                }
-                if (isInbox)
-                    m_navigation->setInboxCount(QString::number(reply.tickets.size()) +
-                                                (reply.hasMore ? u"+"_s : QString()));
-            } else if (!m_list->tickets().isEmpty()) {
-                // Old tickets are more useful than an empty list.
-                m_notice->show(tr("Not updated. %1").arg(reply.error.message));
-            } else {
-                m_list->showError(reply.error);
-            }
-            if (!wanted.isEmpty()) {
-                // A ticket from the board or search may not be in the list.
-                if (!m_list->select(wanted))
-                    m_list->selectNone();
-                m_ticket->setStarred(m_starred.contains(wanted));
-                m_ticket->open(wanted);
-            }
-            updatePlace();
-        });
+    m_source->fetchTickets(query, m_replies.get(),
+                           [this, isInbox, request = ++m_request](const TicketListReply& reply) {
+                               if (request != m_request)
+                                   return;
+                               // A refresh must not make the list shorter for a moment.
+                               if (reply.isPartial && !m_list->tickets().isEmpty())
+                                   return;
+                               const QString wanted = std::exchange(m_wantedTicket, {});
+                               if (!reply.error) {
+                                   const QSignalBlocker quiet(wanted.isEmpty() ? nullptr : m_list);
+                                   m_list->showTickets(reply.tickets, reply.hasMore);
+                                   // The open ticket can be further down than the tickets that came
+                                   // first.
+                                   if (wanted.isEmpty() && m_list->currentKey().isEmpty()) {
+                                       const QSignalBlocker isOpenAlready(m_list);
+                                       m_list->select(m_ticket->key());
+                                   }
+                                   if (isInbox)
+                                       m_navigation->setInboxCount(
+                                           QString::number(reply.tickets.size()) +
+                                           (reply.hasMore ? u"+"_s : QString()));
+                               } else if (!m_list->tickets().isEmpty()) {
+                                   // Old tickets are more useful than an empty list.
+                                   m_notice->show(tr("Not updated. %1").arg(reply.error.message));
+                               } else {
+                                   m_list->showError(reply.error);
+                               }
+                               if (!wanted.isEmpty()) {
+                                   // A ticket from the board or search may not be in the list.
+                                   if (!m_list->select(wanted))
+                                       m_list->selectNone();
+                                   m_ticket->setStarred(m_starred.contains(wanted));
+                                   m_ticket->open(wanted);
+                               }
+                               updatePlace();
+                           });
 }
 
 QString MainWindow::jiraPath(const Page& page, int board)
@@ -423,7 +697,7 @@ void MainWindow::openJiraPage(const Page& page)
     }
     m_notice->show(tr("Opening %1 in Jira").arg(page.name));
     // The address holds the number of the board.
-    m_source->fetchBoardId(page.space.key, this,
+    m_source->fetchBoardId(page.space.key, m_replies.get(),
                            [this, page](int id) { openInJira(jiraPath(page, id)); });
 }
 
@@ -444,7 +718,7 @@ void MainWindow::toggleStar()
     if (!m_starred.removeOne(key))
         m_starred.prepend(key);
     if (!m_samples)
-        QSettings().setValue("starred"_L1, m_starred);
+        QSettings().setValue(m_starsKey, m_starred);
     m_ticket->setStarred(m_starred.contains(key));
     if (m_page.kind == Page::Kind::Starred)
         loadList();
@@ -728,13 +1002,19 @@ void MainWindow::showSettings()
     for (const QAction* theme : m_themes->actions())
         rows.append(theme->text());
     const int themes = int(rows.size());
-    if (m_samples)
+    if (m_needsSignIn)
+        rows.append(tr("Sign in again"));
+    else if (m_jira)
+        rows.append(tr("Sign out"));
+    else
         rows.append(tr("Connect Jira"));
     choices->setChoices(rows, int(m_themes->actions().indexOf(m_themes->checkedAction())));
     connect(choices, &ChoiceList::chosen, popup, [=, this](int row) {
         popup->close();
         if (row < themes)
             setTheme(Theme(row));
+        else if (m_jira && !m_needsSignIn)
+            askToSignOut();
         else
             // Not from inside a view that is about to be deleted.
             QTimer::singleShot(0, this, &MainWindow::showOnboarding);
@@ -911,6 +1191,11 @@ void MainWindow::applyColors()
         m_ticket->updateColors();
         m_navigation->updateThemeButton();
     }
+}
+
+bool MainWindow::startsWithAccount()
+{
+    return lastAccount() || QSettings().value("account/isLeaving"_L1).toBool();
 }
 
 QSize MainWindow::firstSize(const QSize& screen)

@@ -81,7 +81,12 @@ qreal fontScale(const TextStyle& style)
 
 const Colors& colors()
 {
-    return dark ? darkColors : lightColors;
+    return colors(dark);
+}
+
+const Colors& colors(bool isDarkTheme)
+{
+    return isDarkTheme ? darkColors : lightColors;
 }
 
 void setDark(bool useDark)

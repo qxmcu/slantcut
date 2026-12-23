@@ -101,7 +101,8 @@ QJsonDocument FakeJira::ticketAnswer(const Request& request) const
         return QJsonDocument(
             QJsonObject{{u"values"_s, m_sample["spaces"_L1]}, {u"isLast"_s, true}});
     if (path == "/rest/api/3/myself")
-        return QJsonDocument(QJsonObject{{u"displayName"_s, u"Mara Roth"_s}});
+        return QJsonDocument(
+            QJsonObject{{u"accountId"_s, u"fake-person"_s}, {u"displayName"_s, u"Mara Roth"_s}});
     if (path == "/rest/api/3/filter/favourite")
         return QJsonDocument(
             part("filters"_L1, R"([{"name":"High priority","jql":"priority = High"}])"));
@@ -178,7 +179,8 @@ void FakeJira::read(QTcpSocket* socket)
     request.body = QJsonDocument::fromJson(buffer.sliced(headEnd + 4, length)).object();
     buffer.remove(0, headEnd + 4 + length);
     m_requests.append(request);
-    answer(socket, request);
+    if (!answerFirst(socket, request))
+        answer(socket, request);
 }
 
 void FakeJira::answer(QTcpSocket* socket, const Request& request)

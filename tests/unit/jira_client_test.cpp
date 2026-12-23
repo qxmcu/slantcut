@@ -2,6 +2,8 @@
 #include "core/adf_document.h"
 #include "fake_jira.h"
 
+#include <QNetworkReply>
+#include <QSslError>
 #include <QTest>
 
 using namespace Qt::StringLiterals;
@@ -23,6 +25,19 @@ QJsonObject comment(const QString& words)
             {u"updated"_s, u"2026-12-22T11:00:00.000+0000"_s},
             {u"body"_s, body(words)}};
 }
+
+// A secure connection that did not come about.
+class RefusedReply : public QNetworkReply
+{
+public:
+    void abort() override {}
+
+protected:
+    qint64 readData(char*, qint64) override
+    {
+        return -1;
+    }
+};
 } // namespace
 
 class JiraClientTest : public QObject
@@ -42,6 +57,8 @@ private slots:
     void noticesASaveWhoseAnswerWasLost();
     void refusesARedirect();
     void dropsRepliesForDeletedReceivers();
+    void noticesAWrongClock_data();
+    void noticesAWrongClock();
 
 private:
     SaveCommentReply save(const QString& words);
@@ -206,6 +223,28 @@ void JiraClientTest::dropsRepliesForDeletedReceivers()
     QVERIFY(QTest::qWaitFor([&] { return !m_jira->requests().isEmpty(); }));
     QTest::qWait(100);
     QVERIFY(!called);
+}
+
+void JiraClientTest::noticesAWrongClock_data()
+{
+    QTest::addColumn<QSslError::SslError>("reason");
+    QTest::addColumn<bool>("isClock");
+    QTest::newRow("clock ahead") << QSslError::CertificateExpired << true;
+    QTest::newRow("clock behind") << QSslError::CertificateNotYetValid << true;
+    // These are not the fault of the clock, and must not send anyone to the date settings.
+    QTest::newRow("other site") << QSslError::HostNameMismatch << false;
+    QTest::newRow("unknown issuer") << QSslError::SelfSignedCertificateInChain << false;
+}
+
+void JiraClientTest::noticesAWrongClock()
+{
+    QFETCH(QSslError::SslError, reason);
+    QFETCH(bool, isClock);
+    RefusedReply reply;
+    const std::shared_ptr<bool> clock = JiraError::watchClock(&reply);
+    QVERIFY(!*clock);
+    emit reply.sslErrors({QSslError(reason)});
+    QCOMPARE(*clock, isClock);
 }
 
 QTEST_GUILESS_MAIN(JiraClientTest)

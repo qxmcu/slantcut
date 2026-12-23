@@ -73,6 +73,12 @@ QString SavedSource::fileIn(const QString& folder)
     return folder + u"/tickets.sqlite"_s;
 }
 
+QStringList SavedSource::filesIn(const QString& folder)
+{
+    const QString file = fileIn(folder);
+    return {file, file + u"-wal"_s, file + u"-shm"_s, file + u"-journal"_s};
+}
+
 void SavedSource::read(std::function<void(TicketStore*)> run)
 {
     QMetaObject::invokeMethod(m_worker, [this, run = std::move(run)] { run(m_store.get()); });
