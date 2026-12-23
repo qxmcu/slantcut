@@ -275,21 +275,32 @@ void RichTextEditorTest::deletingAnySelectionIsSafe()
     }
 }
 
+// The same three rounds of edits on every run, and one that no run had before. A failure prints its
+// round, and SLANTCUT_EDIT_ROUND=<round> repeats only that one.
 void RichTextEditorTest::randomEditsStayValidAndUndo_data()
 {
-    editsOneBlockAndNothingElse_data();
+    QTest::addColumn<QString>("name");
+    QTest::addColumn<int>("round");
+    bool isGiven = false;
+    const int given = qEnvironmentVariableIntValue("SLANTCUT_EDIT_ROUND", &isGiven);
+    const int fresh = QRandomGenerator::global()->bounded(3, 65536);
+    if (!isGiven)
+        qInfo("The new round of random edits is SLANTCUT_EDIT_ROUND=%d", fresh);
+    for (const int round : isGiven ? QList<int>{given} : QList<int>{0, 1, 2, fresh}) {
+        for (const QString& name : names())
+            QTest::addRow("%s SLANTCUT_EDIT_ROUND=%d", qPrintable(name), round) << name << round;
+    }
 }
 
 void RichTextEditorTest::randomEditsStayValidAndUndo()
 {
     QFETCH(QString, name);
+    QFETCH(int, round);
     const QJsonObject original = sample(name);
     RichTextEditor editor;
     QVERIFY(editor.setContent(original));
     QGuiApplication::clipboard()->setText(u"pasted\ntext"_s);
-    // The same edits on every run, so a failure can be repeated. SLANTCUT_EDIT_ROUND tries others.
-    const quint32 round = quint32(qEnvironmentVariableIntValue("SLANTCUT_EDIT_ROUND"));
-    QRandomGenerator random(qChecksum(name.toUtf8()) + (round << 16));
+    QRandomGenerator random(qChecksum(name.toUtf8()) + (quint32(round) << 16));
     QStringList steps;
     for (int step = 0; step < 120; ++step) {
         QTextCursor cursor = editor.textCursor();
