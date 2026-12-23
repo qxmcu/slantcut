@@ -68,8 +68,8 @@ void OnboardingView::show(State state)
         break;
     case State::WaitingForBrowser:
         m_title->setText(tr("Finish in your browser"));
-        m_text->setText(tr("Allow Slantcut to use Jira on the page that just opened. You come "
-                           "back here by yourself."));
+        m_text->setText(tr("Allow Slantcut to use Jira on the page that just opened. We'll "
+                           "bring you back here."));
         connect(addButton(tr("Cancel"), false), &Button::clicked, this,
                 &OnboardingView::cancelClicked);
         break;

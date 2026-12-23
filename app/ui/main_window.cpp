@@ -108,6 +108,19 @@ void MainWindow::addActions()
         addCommand(tr("Focus mode"), Qt::Key_F, [this] { setFocusMode(!m_isFocusMode); });
     QAction* update = addCommand(tr("Refresh"), QKeySequence::Refresh, [this] { refresh(); });
     view->addActions({sidebar, focus, update});
+    // For people who do not drag with a mouse.
+    view->addAction(addCommand(tr("Make ticket list wider"), {}, [this] {
+        setListWidth(m_list->width() + theme::list::widthStep);
+        saveListWidth();
+    }));
+    view->addAction(addCommand(tr("Make ticket list narrower"), {}, [this] {
+        setListWidth(m_list->width() - theme::list::widthStep);
+        saveListWidth();
+    }));
+    view->addAction(addCommand(tr("Reset ticket list width"), {}, [this] {
+        setListWidth(0);
+        saveListWidth();
+    }));
     view->addSeparator();
     addCommand(tr("Sort by last update"), {},
                [this] { m_list->setSort(TicketListModel::UpdatedRole); });
@@ -164,13 +177,14 @@ void MainWindow::startSamples()
 void MainWindow::leaveTickets()
 {
     delete m_popup;
-    for (QWidget* view :
-         std::initializer_list<QWidget*>{m_navigation, m_topBar, m_list, m_ticket, m_board})
+    for (QWidget* view : std::initializer_list<QWidget*>{m_navigation, m_topBar, m_list, m_ticket,
+                                                         m_listEdge, m_board})
         delete view;
     m_navigation = nullptr;
     m_topBar = nullptr;
     m_list = nullptr;
     m_ticket = nullptr;
+    m_listEdge = nullptr;
     m_board = nullptr;
     m_source = nullptr;
     m_samples.reset();
@@ -190,11 +204,15 @@ void MainWindow::showTickets(TicketSource* source, const QUrl& site)
     m_topBar = new TopBar(m_content);
     m_list = new TicketListPane(m_content);
     m_ticket = new TicketView(*source, site, m_content);
+    m_listEdge = new Edge(m_content);
     m_board = new BoardView(*source, m_content);
     for (const Command& command : std::as_const(m_commands))
         command.action->setEnabled(true);
     connectTickets();
 
+    // Asked for first, because the tickets are what the user waits for.
+    openPage(NavigationPane::inbox());
+    m_list->focusList();
     m_source->fetchSpaces(this, [this](const SpacesReply& reply) {
         if (reply.error || !m_navigation)
             return;
@@ -209,8 +227,6 @@ void MainWindow::showTickets(TicketSource* source, const QUrl& site)
         if (!reply.error && m_navigation)
             m_navigation->setPerson(reply.name);
     });
-    openPage(NavigationPane::inbox());
-    m_list->focusList();
 }
 
 void MainWindow::connectTickets()
@@ -229,6 +245,13 @@ void MainWindow::connectTickets()
         }
         m_ticket->setStarred(m_starred.contains(key));
         m_ticket->open(key);
+    });
+    connect(m_listEdge, &Edge::dragged, this,
+            [this](int x) { setListWidth(x - m_list->geometry().left() + 1); });
+    connect(m_listEdge, &Edge::released, this, &MainWindow::saveListWidth);
+    connect(m_listEdge, &Edge::doubleClicked, this, [this] {
+        setListWidth(0);
+        saveListWidth();
     });
     connect(m_list, &TicketListPane::retryClicked, this, &MainWindow::refresh);
     connect(m_list, &TicketListPane::filterClicked, this, &MainWindow::showFilter);
@@ -344,10 +367,18 @@ void MainWindow::loadList()
         query, this, [this, isInbox, request = ++m_request](const TicketListReply& reply) {
             if (request != m_request)
                 return;
+            // A refresh must not make the list shorter for a moment.
+            if (reply.isPartial && !m_list->tickets().isEmpty())
+                return;
             const QString wanted = std::exchange(m_wantedTicket, {});
             if (!reply.error) {
                 const QSignalBlocker quiet(wanted.isEmpty() ? nullptr : m_list);
                 m_list->showTickets(reply.tickets, reply.hasMore);
+                // The open ticket can be further down than the tickets that came first.
+                if (wanted.isEmpty() && m_list->currentKey().isEmpty()) {
+                    const QSignalBlocker isOpenAlready(m_list);
+                    m_list->select(m_ticket->key());
+                }
                 if (isInbox)
                     m_navigation->setInboxCount(QString::number(reply.tickets.size()) +
                                                 (reply.hasMore ? u"+"_s : QString()));
@@ -567,7 +598,7 @@ void MainWindow::showSearch()
                                [=, request = found->request](const TicketListReply& reply) {
                                    if (request != found->request)
                                        return;
-                                   found->isSearching = false;
+                                   found->isSearching = reply.isPartial;
                                    if (reply.error)
                                        found->problem = reply.error.message;
                                    for (const TicketSummary& ticket : reply.tickets) {
@@ -767,6 +798,32 @@ bool MainWindow::isCompact() const
     return width() <= theme::compactWidth;
 }
 
+int MainWindow::listWidth(int room) const
+{
+    if (m_listWidth == 0)
+        return std::clamp(qRound(m_content->width() * theme::list::widthShare),
+                          theme::list::smallestWidth, theme::list::largestWidth);
+    // A small window makes the list narrower for now. The width the user chose is kept.
+    return std::clamp(m_listWidth, theme::list::narrowestDragged,
+                      std::max(theme::list::narrowestDragged, room - theme::page::smallestWidth));
+}
+
+void MainWindow::setListWidth(int width)
+{
+    // The list does not hold a page that is hidden.
+    if (m_list->isHidden())
+        return;
+    m_listWidth = width;
+    if (width != 0)
+        m_listWidth = listWidth(m_topBar->width());
+    arrange();
+}
+
+void MainWindow::saveListWidth()
+{
+    QSettings().setValue("listWidth"_L1, m_listWidth);
+}
+
 void MainWindow::arrange()
 {
     const QSize room = m_content->size();
@@ -786,12 +843,13 @@ void MainWindow::arrange()
     m_board->setGeometry(page);
     const bool isBoard = m_page.kind == Page::Kind::Board;
     m_list->setVisible(!isBoard && !m_isFocusMode);
-    const int list = m_isFocusMode
-                         ? 0
-                         : std::clamp(qRound(room.width() * theme::list::widthShare),
-                                      theme::list::smallestWidth, theme::list::largestWidth);
+    const int list = m_isFocusMode ? 0 : listWidth(page.width());
     m_list->setGeometry(left, top, list, page.height());
     m_ticket->setGeometry(left + list, top, page.width() - list, page.height());
+    m_listEdge->setVisible(!isBoard && !m_isFocusMode);
+    m_listEdge->setGeometry(left + list - theme::list::edgeWidth / 2 - 1, top,
+                            theme::list::edgeWidth, page.height());
+    m_listEdge->raise();
     if (isCompact())
         m_navigation->raise();
     if (m_popup)
@@ -853,6 +911,7 @@ void MainWindow::restoreLayout()
     const QSettings settings;
     restoreGeometry(settings.value("window"_L1).toByteArray());
     m_isSidebarHidden = settings.value("sidebarHidden"_L1, false).toBool();
+    m_listWidth = std::max(0, settings.value("listWidth"_L1, 0).toInt());
     connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, this,
             &MainWindow::applyColors);
     setTheme(Theme(std::clamp(settings.value("theme"_L1, 0).toInt(), 0, 2)));

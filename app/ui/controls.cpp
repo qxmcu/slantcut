@@ -312,6 +312,34 @@ void TextInput::paintEvent(QPaintEvent* event)
     QLineEdit::paintEvent(event);
 }
 
+Edge::Edge(QWidget* parent) : QWidget(parent)
+{
+    setCursor(Qt::SplitHCursor);
+}
+
+void Edge::mousePressEvent(QMouseEvent* event)
+{
+    if (event->button() == Qt::LeftButton)
+        m_grab = width() / 2 - qRound(event->position().x());
+}
+
+void Edge::mouseMoveEvent(QMouseEvent* event)
+{
+    if (m_grab)
+        emit dragged(mapToParent(event->position().toPoint()).x() + *m_grab);
+}
+
+void Edge::mouseReleaseEvent(QMouseEvent*)
+{
+    if (std::exchange(m_grab, {}))
+        emit released();
+}
+
+void Edge::mouseDoubleClickEvent(QMouseEvent*)
+{
+    emit doubleClicked();
+}
+
 ScrollThumb::ScrollThumb(QAbstractScrollArea* area, Qt::Orientation orientation)
     : QWidget(area), m_area(area),
       m_bar(orientation == Qt::Vertical ? area->verticalScrollBar() : area->horizontalScrollBar()),

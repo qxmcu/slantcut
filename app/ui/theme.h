@@ -183,6 +183,11 @@ namespace list
 inline constexpr int smallestWidth = 335;
 inline constexpr int largestWidth = 425;
 inline constexpr qreal widthShare = 0.3;
+// How narrow the list can be dragged, how wide its edge is to the pointer, and how far one press
+// of a key moves it.
+inline constexpr int narrowestDragged = 260;
+inline constexpr int edgeWidth = 9;
+inline constexpr int widthStep = 40;
 inline constexpr int headerHeight = 65;
 inline constexpr qreal headerLeft = 23;
 inline constexpr qreal headerRight = 16;
@@ -198,6 +203,8 @@ inline constexpr qreal metaGap = 7;
 
 namespace page
 {
+// Dragging the list wider stops here.
+inline constexpr int smallestWidth = 400;
 inline constexpr qreal toolsTop = 16;
 inline constexpr qreal toolsRight = 26;
 inline constexpr qreal width = 850;

@@ -153,6 +153,32 @@ private:
     bool m_isPlain = false;
 };
 
+// The line between two panes. It looks like any other line, and only the pointer shows that it can
+// be moved.
+class Edge : public QWidget
+{
+    Q_OBJECT
+
+public:
+    explicit Edge(QWidget* parent);
+
+signals:
+    // Where the line should be, in the parent.
+    void dragged(int x);
+    void released();
+    void doubleClicked();
+
+protected:
+    void mousePressEvent(QMouseEvent* event) override;
+    void mouseMoveEvent(QMouseEvent* event) override;
+    void mouseReleaseEvent(QMouseEvent* event) override;
+    void mouseDoubleClickEvent(QMouseEvent* event) override;
+
+private:
+    // From the pointer to the middle of the line, so that the line does not jump.
+    std::optional<int> m_grab;
+};
+
 // A thin scroll bar over the page, so that it takes no room. It shows while the mouse is over
 // the page or the page moves.
 class ScrollThumb : public QWidget

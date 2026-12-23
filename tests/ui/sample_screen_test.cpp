@@ -372,6 +372,8 @@ void SampleScreenTest::explainsSignInProblems()
     auto* start = m_window->findChild<OnboardingView*>();
     start->show(state);
     QVERIFY(isShown(title));
+    QCOMPARE(isShown(u"We'll bring you back here."_s),
+             state == OnboardingView::State::WaitingForBrowser);
     int steps = 0;
     for (const Button* button : start->findChildren<Button*>()) {
         if (!button->isVisible())

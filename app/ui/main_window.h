@@ -9,6 +9,7 @@
 #include <memory>
 
 class BoardView;
+class Edge;
 class Notice;
 class OnboardingView;
 class Popup;
@@ -72,6 +73,10 @@ private:
     void open(Popup* popup, QWidget* focus);
 
     bool isCompact() const;
+    // A width of 0 means the one of the design.
+    void setListWidth(int width);
+    void saveListWidth();
+    int listWidth(int room) const;
     void arrange();
     void updatePlace();
     void applyColors();
@@ -84,6 +89,7 @@ private:
     QString m_wantedTicket;
     QStringList m_starred;
     int m_request = 0;
+    int m_listWidth = 0;
     bool m_hasColors = false;
     bool m_isSidebarHidden = false;
     bool m_isSidebarOpen = false;
@@ -101,6 +107,7 @@ private:
     TopBar* m_topBar = nullptr;
     TicketListPane* m_list = nullptr;
     TicketView* m_ticket = nullptr;
+    Edge* m_listEdge = nullptr;
     BoardView* m_board = nullptr;
     Notice* m_notice = nullptr;
     QPointer<Popup> m_popup;

@@ -84,12 +84,15 @@ private slots:
     void keepsTicketsWhenARefreshFails();
     void saysWhenAListIsEmpty();
     void loadsEveryPage();
+    void showsTheFirstTicketsBeforeTheRest();
+    void keepsTheFirstTicketsWhenTheRestFail();
     void startsWithOnboarding();
     void buildsTheTicketOnceForAThemeChange();
     void showsLongTextInFull();
     void scrollsLongTextWithoutGaps();
     void changesThemeWithin100Milliseconds();
     void remembersTheLayout();
+    void dragsTheEdgeOfTheList();
     void formatsAges();
     void everyControlHasAName();
     void starsStayOnThisComputer();
@@ -105,6 +108,8 @@ private slots:
 private:
     void openWindow();
     void useLongTicket();
+    // The first tickets repeated under other keys, PAY-1 and up.
+    void useManyTickets(int count);
     // How many texts are on screen, or 0 if one of them is cut short.
     int wholeTexts() const;
     // New controls appear a moment after they are added.
@@ -472,20 +477,70 @@ void MainScreenTest::saysWhenAListIsEmpty()
     QVERIFY(waitFor(u"No tickets here"_s));
 }
 
-void MainScreenTest::loadsEveryPage()
+void MainScreenTest::useManyTickets(int count)
 {
     QJsonObject many = m_sample;
     QJsonArray issues;
-    for (int i = 0; i < 250; ++i) {
+    for (int i = 0; i < count; ++i) {
         QJsonObject issue = m_sample["issues"_L1][i % 22].toObject();
         issue["key"_L1] = u"PAY-%1"_s.arg(i + 1);
         issues.append(issue);
     }
     many["issues"_L1] = issues;
     m_jira->setTickets(many);
+}
+
+void MainScreenTest::loadsEveryPage()
+{
+    useManyTickets(250);
     openWindow();
     QVERIFY(waitForRows(250));
-    QCOMPARE(list()->model()->rowCount(), 250);
+    // Jira is asked for a few tickets first and for full pages after that.
+    QList<int> sizes;
+    for (const FakeJira::Request& request : m_jira->requests()) {
+        if (request.path.endsWith("/search/jql"))
+            sizes.append(request.body["maxResults"_L1].toInt());
+    }
+    QCOMPARE(sizes, QList<int>({20, 100, 100, 100}));
+}
+
+void MainScreenTest::showsTheFirstTicketsBeforeTheRest()
+{
+    useManyTickets(60);
+    openWindow();
+    QList<int> counts;
+    connect(list()->model(), &QAbstractItemModel::modelReset, this,
+            [&] { counts.append(list()->model()->rowCount()); });
+    QVERIFY(waitForRows(60));
+    QCOMPARE(counts, QList<int>({20, 60}));
+    const QString open = ticket()->key();
+    QVERIFY(!open.isEmpty());
+    QCOMPARE(m_window->findChild<TicketListPane*>()->currentKey(), open);
+
+    // A refresh never makes the list shorter on the way.
+    counts.clear();
+    action(u"Refresh"_s)->trigger();
+    QTRY_VERIFY(!counts.isEmpty());
+    QCOMPARE(counts, QList<int>({60}));
+
+    // A ticket that is not among the first ones is selected once the rest are here.
+    m_window->openPage({.kind = Page::Kind::MyIssues, .name = u"My issues"_s});
+    m_window->openTicket(u"PAY-55"_s);
+    QVERIFY(waitForRows(60));
+    QTRY_COMPARE(m_window->findChild<TicketListPane*>()->currentKey(), u"PAY-55"_s);
+    QCOMPARE(ticket()->key(), u"PAY-55"_s);
+}
+
+void MainScreenTest::keepsTheFirstTicketsWhenTheRestFail()
+{
+    useManyTickets(60);
+    openWindow();
+    connect(list()->model(), &QAbstractItemModel::modelReset, this,
+            [this] { m_jira->failNext("POST", {.status = 503}); });
+    QVERIFY(waitForRows(20));
+    QVERIFY(waitFor(u"Not updated."_s));
+    QCOMPARE(list()->model()->rowCount(), 20);
+    QVERIFY(isShown(u"20+"_s));
 }
 
 void MainScreenTest::startsWithOnboarding()
@@ -630,6 +685,59 @@ void MainScreenTest::remembersTheLayout()
     m_window->show();
     QVERIFY(!m_window->findChild<NavigationPane*>()->isVisible());
     QVERIFY(theme::isDark());
+}
+
+void MainScreenTest::dragsTheEdgeOfTheList()
+{
+    openWindow();
+    m_window->resize(1440, 960);
+    QTRY_COMPARE(m_window->width(), 1440);
+    QVERIFY(waitForTicket(u"PAY-2418"_s));
+    const auto pane = [this] { return m_window->findChild<TicketListPane*>(); };
+    const auto edge = [this] { return m_window->findChild<Edge*>(); };
+    QCOMPARE(pane()->width(), theme::list::largestWidth);
+    QCOMPARE(edge()->cursor().shape(), Qt::SplitHCursor);
+    const auto drag = [&](int by) {
+        const QPoint from = edge()->rect().center();
+        const QPoint start = edge()->mapToParent(from);
+        QTest::mousePress(edge(), Qt::LeftButton, {}, from);
+        // The edge moves with the pointer, so places inside it change on the way.
+        for (int step = 1; step <= 10; ++step)
+            QTest::mouseMove(edge(), edge()->mapFromParent(start + QPoint(by * step / 10, 0)));
+        QTest::mouseRelease(edge(), Qt::LeftButton);
+    };
+    drag(-100);
+    QCOMPARE(pane()->width(), 325);
+    QCOMPARE(ticket()->geometry().left(), pane()->geometry().right() + 1);
+    drag(160);
+    QCOMPARE(pane()->width(), 485);
+
+    // It is still there after a restart.
+    m_window.reset();
+    openWindow();
+    m_window->resize(1440, 960);
+    QTRY_COMPARE(m_window->width(), 1440);
+    QCOMPARE(pane()->width(), 485);
+
+    // Neither side can be dragged away.
+    drag(-2000);
+    QCOMPARE(pane()->width(), theme::list::narrowestDragged);
+    drag(2000);
+    QCOMPARE(ticket()->width(), theme::page::smallestWidth);
+
+    // A small window only borrows the space.
+    const int wide = pane()->width();
+    m_window->resize(m_window->minimumSize());
+    QTRY_COMPARE(m_window->width(), theme::smallestWidth);
+    QCOMPARE_LT(pane()->width(), wide);
+    m_window->resize(1440, 960);
+    QTRY_COMPARE(pane()->width(), wide);
+
+    // The keyboard can do the same, and a double click brings the first width back.
+    action(u"Make ticket list narrower"_s)->trigger();
+    QCOMPARE(pane()->width(), wide - theme::list::widthStep);
+    QTest::mouseDClick(edge(), Qt::LeftButton);
+    QCOMPARE(pane()->width(), theme::list::largestWidth);
 }
 
 void MainScreenTest::formatsAges()
