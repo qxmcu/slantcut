@@ -8,12 +8,16 @@
 #include <QNetworkReply>
 #include <QPointer>
 #include <QRegularExpression>
+#include <QSslConfiguration>
 
 using namespace Qt::StringLiterals;
 
 namespace
 {
 constexpr qsizetype mostTickets = 500;
+constexpr int pageSize = 100;
+// About what fits on the screen. Jira answers a small request sooner.
+constexpr int firstPageSize = 20;
 
 QString commentPath(const QString& ticket, const QString& id)
 {
@@ -40,6 +44,18 @@ JiraClient::JiraClient(const QUrl& site, const QByteArray& authorization, QObjec
     connect(&m_thread, &QThread::finished, m_worker, &QObject::deleteLater);
     m_thread.setObjectName(u"Jira network"_s);
     m_thread.start();
+    // A secure connection can take longer than Jira needs to answer, so it starts before the first
+    // request.
+    QMetaObject::invokeMethod(m_worker, [this] {
+        m_network = new QNetworkAccessManager(m_worker);
+        if (m_site.scheme() != u"https")
+            return;
+        // Without this Qt would open a second connection for the first request.
+        QSslConfiguration secure = QSslConfiguration::defaultConfiguration();
+        secure.setAllowedNextProtocols(
+            {QSslConfiguration::ALPNProtocolHTTP2, QSslConfiguration::NextProtocolHttp1_1});
+        m_network->connectToHostEncrypted(m_site.host(), quint16(m_site.port(443)), secure);
+    });
 }
 
 JiraClient::~JiraClient()
@@ -56,9 +72,6 @@ void JiraClient::setTimeout(std::chrono::milliseconds timeout)
 void JiraClient::send(const QByteArray& method, const QString& path, const QJsonObject& body,
                       Handler handler, const QUrlQuery& query)
 {
-    if (!m_network)
-        m_network = new QNetworkAccessManager(m_worker);
-
     QUrl address = m_site;
     address.setPath(path, QUrl::TolerantMode);
     address.setQuery(query);
@@ -168,7 +181,7 @@ void JiraClient::fetchStarred(const QStringList& keys, const TicketListReply& so
     };
     send("POST", u"/rest/api/3/issue/bulkfetch"_s, request, [=, this](const Reply& reply) {
         if (reply.error) {
-            done({reply.error, {}, false});
+            done({reply.error});
             return;
         }
         TicketListReply all = soFar;
@@ -183,7 +196,7 @@ void JiraClient::fetchPage(const QString& jql, const QString& page, const Ticket
 {
     QJsonObject request{
         {u"jql"_s, jql},
-        {u"maxResults"_s, 100},
+        {u"maxResults"_s, page.isEmpty() ? firstPageSize : pageSize},
         {u"fields"_s, QJsonArray::fromStringList(jira::summaryFields())},
     };
     if (!page.isEmpty())
@@ -191,7 +204,7 @@ void JiraClient::fetchPage(const QString& jql, const QString& page, const Ticket
     // Sent in the body, so that search words do not end up in the logs of servers on the way.
     send("POST", u"/rest/api/3/search/jql"_s, request, [=, this](const Reply& reply) {
         if (reply.error) {
-            done({reply.error, {}, false});
+            done({reply.error});
             return;
         }
         TicketListReply all = soFar;
@@ -202,6 +215,8 @@ void JiraClient::fetchPage(const QString& jql, const QString& page, const Ticket
             all.hasMore = !next.isEmpty();
             done(all);
         } else {
+            if (page.isEmpty())
+                done({.tickets = all.tickets, .hasMore = true, .isPartial = true});
             fetchPage(jql, next, all, done);
         }
     });

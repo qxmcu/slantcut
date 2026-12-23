@@ -123,14 +123,15 @@ QJsonDocument FakeJira::ticketAnswer(const Request& request) const
     if (const QJsonDocument board = boardAnswer(path); !board.isNull())
         return board;
     if (path == "/rest/api/3/search/jql") {
-        // Pages of 100, like Jira. The token is where the next page starts.
+        // The token is where the next page starts. Jira sends 50 tickets when no number is asked.
         const int from = request.body["nextPageToken"_L1].toString().toInt();
+        const int size = std::min(request.body["maxResults"_L1].toInt(50), 100);
         QJsonArray page;
-        for (int i = from; i < std::min(from + 100, int(issues.size())); ++i)
+        for (int i = from; i < std::min(from + size, int(issues.size())); ++i)
             page.append(issues[i]);
-        QJsonObject answer{{u"issues"_s, page}, {u"isLast"_s, from + 100 >= issues.size()}};
-        if (from + 100 < issues.size())
-            answer["nextPageToken"_L1] = QString::number(from + 100);
+        QJsonObject answer{{u"issues"_s, page}, {u"isLast"_s, from + size >= issues.size()}};
+        if (from + size < issues.size())
+            answer["nextPageToken"_L1] = QString::number(from + size);
         return QJsonDocument(answer);
     }
     for (const QJsonValue& value : issues) {

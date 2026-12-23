@@ -16,6 +16,8 @@ struct TicketListReply {
     QList<TicketSummary> tickets = {};
     // Jira has more than the app asked for.
     bool hasMore = false;
+    // The start of the list. The whole list follows in another reply.
+    bool isPartial = false;
 };
 
 struct TicketReply {
@@ -87,7 +89,8 @@ class TicketSource : public QObject
 public:
     using QObject::QObject;
 
-    // At most 500 tickets, the newest change first.
+    // At most 500 tickets, the newest change first. A long list can come in two replies, so that
+    // the first tickets show sooner.
     virtual void fetchTickets(const TicketQuery& query, QObject* receiver,
                               std::function<void(const TicketListReply&)> done) = 0;
     virtual void fetchTicket(const QString& key, QObject* receiver,
