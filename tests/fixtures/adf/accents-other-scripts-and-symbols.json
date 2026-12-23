@@ -1,0 +1,33 @@
+{
+  "type": "doc",
+  "version": 1,
+  "content": [
+    {
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "Crème brûlée, naïve, Zürich, Łódź"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "日本語のテキスト, 한국어, עברית, العربية"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "Family 👩‍👩‍👧‍👦, flag 🇮🇪, maths 𝑥² ≤ ∞, zero​width, no break"
+        }
+      ]
+    }
+  ]
+}

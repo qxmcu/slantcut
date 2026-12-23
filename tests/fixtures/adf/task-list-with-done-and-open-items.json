@@ -1,0 +1,49 @@
+{
+  "type": "doc",
+  "version": 1,
+  "content": [
+    {
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "Before release:"
+        }
+      ]
+    },
+    {
+      "type": "taskList",
+      "content": [
+        {
+          "type": "taskItem",
+          "content": [
+            {
+              "type": "text",
+              "text": "Write the notes"
+            }
+          ],
+          "attrs": {
+            "localId": "00000000-0000-4000-8000-000000000001",
+            "state": "TODO"
+          }
+        },
+        {
+          "type": "taskItem",
+          "content": [
+            {
+              "type": "text",
+              "text": "Check the numbers"
+            }
+          ],
+          "attrs": {
+            "localId": "00000000-0000-4000-8000-000000000002",
+            "state": "DONE"
+          }
+        }
+      ],
+      "attrs": {
+        "localId": "00000000-0000-4000-8000-000000000003"
+      }
+    }
+  ]
+}

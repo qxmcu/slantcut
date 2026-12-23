@@ -1,6 +1,6 @@
 # Slantcut
 
-A desktop client for Jira Cloud on Windows, macOS and Linux. It is in early development and only opens an empty window so far.
+A desktop client for Jira Cloud on Windows, macOS and Linux. It is in early development. It can show sample tickets or tickets saved on this computer. Signing in to Jira is not possible yet.
 
 Slantcut is not made by or affiliated with Atlassian. Jira is a trademark of Atlassian.
 
@@ -25,7 +25,17 @@ python3 -m venv .venv
 export PATH="$PWD/.venv/bin:$PATH"
 ```
 
-On Linux, replace `mac desktop 6.12.1 clang_64` with `linux desktop 6.12.1 linux_gcc_64`. On Windows, use `windows desktop 6.12.1 win64_msvc2022_64`, and run the commands from an x64 Native Tools prompt.
+On Linux, replace `mac desktop 6.12.1 clang_64` with `linux desktop 6.12.1 linux_gcc_64`.
+
+Windows needs a newer aqtinstall than the last release, which cannot find Qt 6.11 or later there. Install Git, then run these from an x64 Native Tools Command Prompt:
+
+```bat
+python -m venv .venv
+.venv\Scripts\pip install --require-hashes -r tools/requirements-windows-ci.txt
+.venv\Scripts\pip install --no-deps --no-build-isolation "aqtinstall @ git+https://github.com/miurahr/aqtinstall@4c759852b1108cc801d8e24979136b895b5155d4"
+.venv\Scripts\python -m aqt install-qt windows desktop 6.12.1 win64_msvc2022_64 -m qtwebsockets --outputdir %USERPROFILE%\Qt
+set PATH=%CD%\.venv\Scripts;%PATH%
+```
 
 Then build and test, with `macos`, `windows` or `linux` as the preset:
 
@@ -37,8 +47,23 @@ ctest --preset macos
 
 Run `cmake --build --preset macos --target format` before committing.
 
+## Measure
+
+The app starts with saved tickets when its data folder holds some. This makes a folder with 10,000 made-up tickets and opens it:
+
+```bash
+cmake --build --preset macos --target saved-tickets-folder
+build/macos/app/Slantcut.app/Contents/MacOS/Slantcut --data-folder build/macos/saved-tickets
+```
+
+`tests/speed` measures scrolling, dragging, opening, searching and clicks. `tools/ci/measure_app.py` measures the start, memory and idle CPU of a packaged app, and `tools/ci/check_size.py` lists what takes up space in the download. CI runs all three and fails when a limit is broken.
+
+CI also tries one new round of random edits on every run. If it fails, the log names the round, and `SLANTCUT_EDIT_ROUND=<round> build/macos/tests/rich_text_editor_test randomEditsStayValidAndUndo` repeats it.
+
+The app icons come from `docs/logo.svg`. After changing it, run `build/macos/tools/app-icons/make-app-icons docs/logo.svg packaging`.
+
 ## Test builds
 
-Every CI run uploads a build for each system. They are not signed by a known publisher, so Windows and macOS will warn before opening them.
+Every CI run uploads a build for each system, with separate downloads for Apple Silicon and Intel Macs. They are not signed by a known publisher, so Windows and macOS will warn before opening them.
 
 On Linux, make the AppImage executable first with `chmod +x`. It expects the system to provide OpenGL, Fontconfig, FreeType, GLib, D-Bus and the basic X11 and Wayland libraries, which normal desktops have. The full list is in `tools/linux-check-packages.txt`.

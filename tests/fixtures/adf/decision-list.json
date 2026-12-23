@@ -1,0 +1,27 @@
+{
+  "type": "doc",
+  "version": 1,
+  "content": [
+    {
+      "type": "decisionList",
+      "content": [
+        {
+          "type": "decisionItem",
+          "content": [
+            {
+              "type": "text",
+              "text": "Keep the old address"
+            }
+          ],
+          "attrs": {
+            "localId": "00000000-0000-4000-8000-000000000004",
+            "state": "DECIDED"
+          }
+        }
+      ],
+      "attrs": {
+        "localId": "00000000-0000-4000-8000-000000000005"
+      }
+    }
+  ]
+}

@@ -1,0 +1,2 @@
+// Windows uses the first icon for the program, its windows and the taskbar.
+IDI_ICON1 ICON "slantcut.ico"

@@ -1,0 +1,61 @@
+{
+  "type": "doc",
+  "version": 1,
+  "content": [
+    {
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "mention",
+          "attrs": {
+            "id": "sample-account-1",
+            "text": "@Sample Person",
+            "accessLevel": ""
+          }
+        },
+        {
+          "type": "text",
+          "text": " please check."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "Ask "
+        },
+        {
+          "type": "mention",
+          "attrs": {
+            "id": "sample-account-1",
+            "text": "@Sample Person",
+            "accessLevel": ""
+          }
+        },
+        {
+          "type": "text",
+          "text": " first."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "Owner: "
+        },
+        {
+          "type": "mention",
+          "attrs": {
+            "id": "sample-account-1",
+            "text": "@Sample Person",
+            "accessLevel": ""
+          }
+        }
+      ]
+    }
+  ]
+}

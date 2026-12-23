@@ -21,6 +21,14 @@ fetch runtime \
     2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
 chmod +x "$tools/appimagetool"
 
+# The app must use these from the desktop, or graphics break on systems newer than this one.
+for library in libc libstdc++ libGL libEGL libX11 libfontconfig libwayland-client; do
+    if compgen -G "$appdir/usr/lib/$library.so*" >/dev/null; then
+        echo "$library belongs to the system and must not be in the AppImage" >&2
+        exit 1
+    fi
+done
+
 # Libraries copied from Ubuntu do not know to look for each other next to themselves.
 find "$appdir/usr/lib" -maxdepth 1 -type f \( -name 'libxcb-*' -o -name 'libxkb*' -o -name 'libwayland-*' \) \
     -exec patchelf --set-rpath '$ORIGIN' {} +
@@ -30,4 +38,5 @@ ln -sf "usr/share/applications/$id.desktop" "$appdir/$id.desktop"
 ln -sf "usr/share/icons/hicolor/scalable/apps/$id.svg" "$appdir/$id.svg"
 
 ARCH=x86_64 "$tools/appimagetool" --appimage-extract-and-run --no-appstream \
+    --comp zstd --mksquashfs-opt -Xcompression-level --mksquashfs-opt 22 \
     --runtime-file "$tools/runtime" "$appdir" "$output"

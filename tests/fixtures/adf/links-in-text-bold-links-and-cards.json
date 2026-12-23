@@ -1,0 +1,69 @@
+{
+  "type": "doc",
+  "version": 1,
+  "content": [
+    {
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "See "
+        },
+        {
+          "type": "text",
+          "text": "the guide",
+          "marks": [
+            {
+              "type": "link",
+              "attrs": {
+                "href": "https://example.com/guide?a=1&b=2"
+              }
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "text": " or "
+        },
+        {
+          "type": "text",
+          "text": "this bold link",
+          "marks": [
+            {
+              "type": "link",
+              "attrs": {
+                "href": "https://example.com/"
+              }
+            },
+            {
+              "type": "strong"
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "text": "."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "Card: "
+        },
+        {
+          "type": "inlineCard",
+          "attrs": {
+            "url": "https://example.com/page"
+          }
+        },
+        {
+          "type": "text",
+          "text": " after it."
+        }
+      ]
+    }
+  ]
+}

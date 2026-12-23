@@ -47,14 +47,29 @@ jobs:
       - name: Check formatting
         run: cmake --build --preset linux --target format-check
       - name: Test on X11
+        env:
+          SLANTCUT_SCREENSHOTS: ${{ github.workspace }}/screens/x11
         run: tools/ci/with-linux-display.sh x11 ctest --preset linux
       - name: Test on Wayland
+        env:
+          SLANTCUT_SCREENSHOTS: ${{ github.workspace }}/screens/wayland
         run: tools/ci/with-linux-display.sh wayland ctest --preset linux
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: screens-linux
+          path: screens
       - name: Package
+        if: "!cancelled()"
         run: |
           cmake --install build/linux
           tools/ci/package-linux.sh dist/Slantcut-linux-x64.AppImage
-          ls -l dist
+          cmake --build --preset linux --target saved-tickets-folder
+          python tools/ci/check_size.py --download dist/Slantcut-linux-x64.AppImage --app build/AppDir --goal 25 --limit 45
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: saved-tickets
+          path: build/linux/saved-tickets
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Slantcut-linux-x64
@@ -78,6 +93,10 @@ jobs:
         with:
           name: Slantcut-linux-x64
           path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: saved-tickets
+          path: saved-tickets
       - run: chmod +x dist/Slantcut-linux-x64.AppImage
       - name: Start on X11
         run: tools/ci/with-linux-display.sh x11 tools/ci/check-linux-app.sh dist/Slantcut-linux-x64.AppImage linux-x11.png
@@ -85,6 +104,18 @@ jobs:
         run: tools/ci/with-linux-display.sh wayland tools/ci/check-linux-app.sh dist/Slantcut-linux-x64.AppImage linux-wayland.png
       - name: Start on Wayland with no X11 server
         run: tools/ci/with-linux-display.sh wayland-only tools/ci/check-linux-app.sh dist/Slantcut-linux-x64.AppImage
+      - name: Measure on X11
+        if: "!cancelled()"
+        run: >-
+          tools/ci/with-linux-display.sh x11 python3 tools/ci/measure_app.py
+          --app dist/Slantcut-linux-x64.AppImage --package dist/Slantcut-linux-x64.AppImage
+          --data saved-tickets
+      - name: Measure on Wayland
+        if: "!cancelled()"
+        run: >-
+          tools/ci/with-linux-display.sh wayland python3 tools/ci/measure_app.py
+          --app dist/Slantcut-linux-x64.AppImage --package dist/Slantcut-linux-x64.AppImage
+          --data saved-tickets
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -97,8 +128,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: Apple Silicon, runner: macos-15, id: arm64 }
-          - { name: Intel, runner: macos-15-intel, id: x64 }
+          - { name: Apple Silicon, runner: macos-15, id: arm64, file: Slantcut-macos-apple-silicon, frames: 99 }
+          - { name: Intel, runner: macos-15-intel, id: x64, file: Slantcut-macos-intel, frames: 90 }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 40
     env:
@@ -126,19 +157,33 @@ jobs:
           cmake --preset macos
           cmake --build --preset macos
       - name: Test
+        env:
+          # Typical results on the Intel Macs of CI were 93.8% to 100%, so less than 90% is a real
+          # slowdown. Between 90% and 99% is a warning there.
+          SLANTCUT_LOWEST_FRAME_SHARE: ${{ matrix.frames }}
         run: ctest --preset macos
+      - name: Warn about slow frames
+        if: "!cancelled()"
+        run: sed -n 's/^.*Slow frames\. /::warning title=Slow frames::/p' build/macos/Testing/Temporary/LastTest.log
       - name: Package
+        if: "!cancelled()"
         run: |
           cmake --install build/macos
-          tools/ci/package-macos.sh dist/Slantcut-macos-universal.zip
-          ls -l dist
+          tools/ci/package-macos.sh dist/${{ matrix.file }}.zip
+          python tools/ci/check_size.py --download dist/${{ matrix.file }}.zip --app dist/macos --goal 15 --limit 30
       - name: Start the packaged app
-        run: tools/ci/check-macos-app.sh dist/Slantcut-macos-universal.zip macos-${{ matrix.id }}.png
+        if: "!cancelled()"
+        run: tools/ci/check-macos-app.sh dist/${{ matrix.file }}.zip macos-${{ matrix.id }}.png
+      - name: Measure the packaged app
+        if: "!cancelled()"
+        run: |
+          cmake --build --preset macos --target saved-tickets-folder
+          python tools/ci/measure_app.py --app dist/macos/Slantcut.app/Contents/MacOS/Slantcut --package dist/macos/Slantcut.app --data build/macos/saved-tickets
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: matrix.id == 'arm64'
+        if: always()
         with:
-          name: Slantcut-macos-universal
-          path: dist/Slantcut-macos-universal.zip
+          name: ${{ matrix.file }}
+          path: dist/${{ matrix.file }}.zip
           if-no-files-found: error
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
@@ -186,16 +231,33 @@ jobs:
           cmake --preset windows || exit /b
           cmake --build --preset windows || exit /b
       - name: Test
+        env:
+          SLANTCUT_SCREENSHOTS: ${{ github.workspace }}\screens
         run: ctest --preset windows
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: screens-windows
+          path: screens
       - name: Package
+        if: "!cancelled()"
         run: |
           call "%VCVARS%" -vcvars_ver=14.44 || exit /b
           cmake --install build/windows || exit /b
-          dir /s dist\windows
+          python -m zipfile -c dist/Slantcut-windows-x64.zip dist/windows/. || exit /b
+          python tools/ci/check_size.py --download dist/Slantcut-windows-x64.zip --app dist/windows --goal 12 --limit 30
       - name: Start the packaged app
+        if: "!cancelled()"
         shell: pwsh
         run: tools/ci/check-windows-app.ps1 -App dist/windows/bin/slantcut.exe -Screenshot windows.png
+      - name: Measure the packaged app
+        if: "!cancelled()"
+        run: |
+          set PATH=%USERPROFILE%\Qt\%QT_VERSION%\msvc2022_64\bin;%PATH%
+          cmake --build --preset windows --target saved-tickets-folder || exit /b
+          python tools/ci/measure_app.py --app dist/windows/bin/slantcut.exe --package dist/windows --data build/windows/saved-tickets
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
         with:
           name: Slantcut-windows-x64
           path: dist/windows

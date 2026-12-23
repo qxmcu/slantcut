@@ -1,0 +1,1485 @@
+{
+ "now": "2026-12-22T12:00:00.000+0000",
+ "names": {
+  "customfield_10020": "Sprint"
+ },
+ "schema": {
+  "customfield_10020": {
+   "custom": "com.pyxis.greenhopper.jira:gh-sprint"
+  }
+ },
+ "people": [
+  "Mara Roth",
+  "Aidan Kerr",
+  "Leila Nasser",
+  "Jon Tan",
+  "Sam Bell"
+ ],
+ "issues": [
+  {
+   "id": "30000",
+   "key": "PAY-2418",
+   "fields": {
+    "summary": "Refund fails for split shipments",
+    "status": {
+     "id": "2",
+     "name": "In progress",
+     "statusCategory": {
+      "key": "indeterminate"
+     }
+    },
+    "project": {
+     "key": "PAY",
+     "name": "Payments"
+    },
+    "issuetype": {
+     "name": "Bug"
+    },
+    "priority": {
+     "name": "High"
+    },
+    "assignee": {
+     "accountId": "sample-0",
+     "displayName": "Mara Roth",
+     "active": true
+    },
+    "reporter": {
+     "accountId": "sample-1",
+     "displayName": "Aidan Kerr",
+     "active": true
+    },
+    "components": [
+     {
+      "name": "Refunds"
+     }
+    ],
+    "labels": [],
+    "fixVersions": [],
+    "created": "2026-12-19T11:56:00.000+0000",
+    "updated": "2026-12-22T11:56:00.000+0000",
+    "customfield_10020": [
+     {
+      "id": 31,
+      "name": "Payments 31",
+      "state": "active"
+     }
+    ],
+    "description": {
+     "type": "doc",
+     "version": 1,
+     "content": [
+      {
+       "type": "paragraph",
+       "content": [
+        {
+         "type": "text",
+         "text": "Refunding one shipment refunds the entire order when the items ship to two addresses. Support has corrected 14 orders manually this month."
+        }
+       ]
+      },
+      {
+       "type": "heading",
+       "attrs": {
+        "level": 3
+       },
+       "content": [
+        {
+         "type": "text",
+         "text": "Steps to reproduce"
+        }
+       ]
+      },
+      {
+       "type": "orderedList",
+       "attrs": {
+        "order": 1
+       },
+       "content": [
+        {
+         "type": "listItem",
+         "content": [
+          {
+           "type": "paragraph",
+           "content": [
+            {
+             "type": "text",
+             "text": "Create an order with two shipping addresses."
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "listItem",
+         "content": [
+          {
+           "type": "paragraph",
+           "content": [
+            {
+             "type": "text",
+             "text": "Refund only the second shipment."
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "listItem",
+         "content": [
+          {
+           "type": "paragraph",
+           "content": [
+            {
+             "type": "text",
+             "text": "Open the payment record and compare the amounts."
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "table",
+       "attrs": {
+        "isNumberColumnEnabled": false,
+        "layout": "default"
+       },
+       "content": [
+        {
+         "type": "tableRow",
+         "content": [
+          {
+           "type": "tableHeader",
+           "attrs": {},
+           "content": [
+            {
+             "type": "paragraph",
+             "content": [
+              {
+               "type": "text",
+               "text": "Shipment"
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "type": "tableHeader",
+           "attrs": {},
+           "content": [
+            {
+             "type": "paragraph",
+             "content": [
+              {
+               "type": "text",
+               "text": "Expected refund"
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "type": "tableHeader",
+           "attrs": {},
+           "content": [
+            {
+             "type": "paragraph",
+             "content": [
+              {
+               "type": "text",
+               "text": "Actual refund"
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "tableRow",
+         "content": [
+          {
+           "type": "tableCell",
+           "attrs": {},
+           "content": [
+            {
+             "type": "paragraph",
+             "content": [
+              {
+               "type": "text",
+               "text": "Leeds"
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "type": "tableCell",
+           "attrs": {},
+           "content": [
+            {
+             "type": "paragraph",
+             "content": [
+              {
+               "type": "text",
+               "text": "€0.00"
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "type": "tableCell",
+           "attrs": {},
+           "content": [
+            {
+             "type": "paragraph",
+             "content": [
+              {
+               "type": "text",
+               "text": "€42.00",
+               "marks": [
+                {
+                 "type": "textColor",
+                 "attrs": {
+                  "color": "#bf2600"
+                 }
+                }
+               ]
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "tableRow",
+         "content": [
+          {
+           "type": "tableCell",
+           "attrs": {},
+           "content": [
+            {
+             "type": "paragraph",
+             "content": [
+              {
+               "type": "text",
+               "text": "Cork"
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "type": "tableCell",
+           "attrs": {},
+           "content": [
+            {
+             "type": "paragraph",
+             "content": [
+              {
+               "type": "text",
+               "text": "€18.50"
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "type": "tableCell",
+           "attrs": {},
+           "content": [
+            {
+             "type": "paragraph",
+             "content": [
+              {
+               "type": "text",
+               "text": "€18.50"
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "comment": {
+     "total": 1,
+     "comments": [
+      {
+       "id": "501",
+       "author": {
+        "accountId": "sample-1",
+        "displayName": "Aidan Kerr",
+        "active": true
+       },
+       "created": "2026-12-22T11:38:00.000+0000",
+       "updated": "2026-12-22T11:38:00.000+0000",
+       "body": {
+        "type": "doc",
+        "version": 1,
+        "content": [
+         {
+          "type": "paragraph",
+          "content": [
+           {
+            "type": "text",
+            "text": "Confirmed on staging. The refund uses the order total instead of the shipment total."
+           }
+          ]
+         }
+        ]
+       }
+      }
+     ]
+    },
+    "worklog": {
+     "worklogs": [],
+     "total": 0
+    }
+   },
+   "changelog": {
+    "total": 1,
+    "histories": [
+     {
+      "author": {
+       "accountId": "sample-1",
+       "displayName": "Aidan Kerr",
+       "active": true
+      },
+      "created": "2026-12-22T01:56:00.000+0000",
+      "items": [
+       {
+        "field": "assignee",
+        "fromString": null,
+        "toString": "Mara Roth"
+       }
+      ]
+     }
+    ]
+   },
+   "longTitle": "Refund fails when an order has two shipping addresses"
+  },
+  {
+   "id": "30001",
+   "key": "PAY-2417",
+   "fields": {
+    "summary": "Password reset opens the old domain",
+    "status": {
+     "id": "1",
+     "name": "To do",
+     "statusCategory": {
+      "key": "new"
+     }
+    },
+    "project": {
+     "key": "PAY",
+     "name": "Payments"
+    },
+    "issuetype": {
+     "name": "Task"
+    },
+    "priority": {
+     "name": "Medium"
+    },
+    "assignee": {
+     "accountId": "sample-1",
+     "displayName": "Aidan Kerr",
+     "active": true
+    },
+    "reporter": {
+     "accountId": "sample-0",
+     "displayName": "Mara Roth",
+     "active": true
+    },
+    "components": [
+     {
+      "name": "Accounts"
+     }
+    ],
+    "labels": [],
+    "fixVersions": [],
+    "created": "2026-12-18T11:51:00.000+0000",
+    "updated": "2026-12-22T11:51:00.000+0000",
+    "customfield_10020": [
+     {
+      "id": 31,
+      "name": "Payments 31",
+      "state": "active"
+     }
+    ],
+    "description": {
+     "type": "doc",
+     "version": 1,
+     "content": [
+      {
+       "type": "paragraph",
+       "content": [
+        {
+         "type": "text",
+         "text": "The link in the password reset email still points to the old domain. It redirects, but some mail apps warn people about it."
+        }
+       ]
+      }
+     ]
+    },
+    "comment": {
+     "comments": [],
+     "total": 0
+    },
+    "worklog": {
+     "worklogs": [],
+     "total": 0
+    }
+   },
+   "changelog": {
+    "total": 1,
+    "histories": [
+     {
+      "author": {
+       "accountId": "sample-0",
+       "displayName": "Mara Roth",
+       "active": true
+      },
+      "created": "2026-12-22T01:51:00.000+0000",
+      "items": [
+       {
+        "field": "assignee",
+        "fromString": null,
+        "toString": "Aidan Kerr"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "30002",
+   "key": "PAY-2416",
+   "fields": {
+    "summary": "Session expires while editing a form",
+    "status": {
+     "id": "4",
+     "name": "Done",
+     "statusCategory": {
+      "key": "done"
+     }
+    },
+    "project": {
+     "key": "PAY",
+     "name": "Payments"
+    },
+    "issuetype": {
+     "name": "Bug"
+    },
+    "priority": {
+     "name": "High"
+    },
+    "assignee": {
+     "accountId": "sample-3",
+     "displayName": "Jon Tan",
+     "active": true
+    },
+    "reporter": {
+     "accountId": "sample-2",
+     "displayName": "Leila Nasser",
+     "active": true
+    },
+    "components": [
+     {
+      "name": "Accounts"
+     }
+    ],
+    "labels": [],
+    "fixVersions": [],
+    "created": "2026-12-17T11:45:00.000+0000",
+    "updated": "2026-12-22T11:45:00.000+0000",
+    "customfield_10020": [
+     {
+      "id": 31,
+      "name": "Payments 31",
+      "state": "active"
+     }
+    ],
+    "description": {
+     "type": "doc",
+     "version": 1,
+     "content": [
+      {
+       "type": "paragraph",
+       "content": [
+        {
+         "type": "text",
+         "text": "People lose their changes when they take longer than 30 minutes to fill in a form. Keep the session alive while they type."
+        }
+       ]
+      }
+     ]
+    },
+    "comment": {
+     "comments": [],
+     "total": 0
+    },
+    "worklog": {
+     "worklogs": [],
+     "total": 0
+    }
+   },
+   "changelog": {
+    "total": 1,
+    "histories": [
+     {
+      "author": {
+       "accountId": "sample-2",
+       "displayName": "Leila Nasser",
+       "active": true
+      },
+      "created": "2026-12-22T01:45:00.000+0000",
+      "items": [
+       {
+        "field": "assignee",
+        "fromString": null,
+        "toString": "Jon Tan"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "30003",
+   "key": "PAY-2415",
+   "fields": {
+    "summary": "Add keyboard focus to the date picker",
+    "status": {
+     "id": "2",
+     "name": "In progress",
+     "statusCategory": {
+      "key": "indeterminate"
+     }
+    },
+    "project": {
+     "key": "PAY",
+     "name": "Payments"
+    },
+    "issuetype": {
+     "name": "Task"
+    },
+    "priority": {
+     "name": "Low"
+    },
+    "assignee": {
+     "accountId": "sample-4",
+     "displayName": "Sam Bell",
+     "active": true
+    },
+    "reporter": {
+     "accountId": "sample-0",
+     "displayName": "Mara Roth",
+     "active": true
+    },
+    "components": [
+     {
+      "name": "Checkout"
+     }
+    ],
+    "labels": [],
+    "fixVersions": [],
+    "created": "2026-12-16T11:38:00.000+0000",
+    "updated": "2026-12-22T11:38:00.000+0000",
+    "customfield_10020": [
+     {
+      "id": 31,
+      "name": "Payments 31",
+      "state": "active"
+     }
+    ],
+    "description": {
+     "type": "doc",
+     "version": 1,
+     "content": [
+      {
+       "type": "paragraph",
+       "content": [
+        {
+         "type": "text",
+         "text": "The date picker has no visible focus, so it is hard to use with a keyboard. Use the same ring as the other fields."
+        }
+       ]
+      }
+     ]
+    },
+    "comment": {
+     "comments": [],
+     "total": 0
+    },
+    "worklog": {
+     "worklogs": [],
+     "total": 0
+    }
+   },
+   "changelog": {
+    "total": 1,
+    "histories": [
+     {
+      "author": {
+       "accountId": "sample-0",
+       "displayName": "Mara Roth",
+       "active": true
+      },
+      "created": "2026-12-22T01:38:00.000+0000",
+      "items": [
+       {
+        "field": "assignee",
+        "fromString": null,
+        "toString": "Sam Bell"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "30004",
+   "key": "PAY-2414",
+   "fields": {
+    "summary": "Search ignores accented characters",
+    "status": {
+     "id": "1",
+     "name": "To do",
+     "statusCategory": {
+      "key": "new"
+     }
+    },
+    "project": {
+     "key": "PAY",
+     "name": "Payments"
+    },
+    "issuetype": {
+     "name": "Task"
+    },
+    "priority": {
+     "name": "Medium"
+    },
+    "assignee": {
+     "accountId": "sample-2",
+     "displayName": "Leila Nasser",
+     "active": true
+    },
+    "reporter": {
+     "accountId": "sample-0",
+     "displayName": "Mara Roth",
+     "active": true
+    },
+    "components": [
+     {
+      "name": "Search"
+     }
+    ],
+    "labels": [],
+    "fixVersions": [],
+    "created": "2026-12-15T11:19:00.000+0000",
+    "updated": "2026-12-22T11:19:00.000+0000",
+    "customfield_10020": [
+     {
+      "id": 31,
+      "name": "Payments 31",
+      "state": "active"
+     }
+    ],
+    "description": {
+     "type": "doc",
+     "version": 1,
+     "content": [
+      {
+       "type": "paragraph",
+       "content": [
+        {
+         "type": "text",
+         "text": "Searching for Jose does not find José. Compare names without their accents."
+        }
+       ]
+      }
+     ]
+    },
+    "comment": {
+     "comments": [],
+     "total": 0
+    },
+    "worklog": {
+     "worklogs": [],
+     "total": 0
+    }
+   },
+   "changelog": {
+    "total": 1,
+    "histories": [
+     {
+      "author": {
+       "accountId": "sample-0",
+       "displayName": "Mara Roth",
+       "active": true
+      },
+      "created": "2026-12-22T01:19:00.000+0000",
+      "items": [
+       {
+        "field": "assignee",
+        "fromString": null,
+        "toString": "Leila Nasser"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "30005",
+   "key": "PAY-2413",
+   "fields": {
+    "summary": "Upgrade the payment SDK",
+    "status": {
+     "id": "3",
+     "name": "In review",
+     "statusCategory": {
+      "key": "indeterminate"
+     }
+    },
+    "project": {
+     "key": "PAY",
+     "name": "Payments"
+    },
+    "issuetype": {
+     "name": "Task"
+    },
+    "priority": {
+     "name": "Medium"
+    },
+    "assignee": {
+     "accountId": "sample-0",
+     "displayName": "Mara Roth",
+     "active": true
+    },
+    "reporter": {
+     "accountId": "sample-1",
+     "displayName": "Aidan Kerr",
+     "active": true
+    },
+    "components": [
+     {
+      "name": "Platform"
+     }
+    ],
+    "labels": [],
+    "fixVersions": [],
+    "created": "2026-12-14T11:02:00.000+0000",
+    "updated": "2026-12-22T11:02:00.000+0000",
+    "customfield_10020": [
+     {
+      "id": 31,
+      "name": "Payments 31",
+      "state": "active"
+     }
+    ],
+    "description": {
+     "type": "doc",
+     "version": 1,
+     "content": [
+      {
+       "type": "paragraph",
+       "content": [
+        {
+         "type": "text",
+         "text": "The current version stops working in March. The new one also fixes the slow card check."
+        }
+       ]
+      }
+     ]
+    },
+    "comment": {
+     "comments": [],
+     "total": 0
+    },
+    "worklog": {
+     "worklogs": [],
+     "total": 0
+    }
+   },
+   "changelog": {
+    "total": 1,
+    "histories": [
+     {
+      "author": {
+       "accountId": "sample-1",
+       "displayName": "Aidan Kerr",
+       "active": true
+      },
+      "created": "2026-12-22T01:02:00.000+0000",
+      "items": [
+       {
+        "field": "assignee",
+        "fromString": null,
+        "toString": "Mara Roth"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "30006",
+   "key": "PAY-2412",
+   "fields": {
+    "summary": "Webhooks resend duplicate receipts",
+    "status": {
+     "id": "2",
+     "name": "In progress",
+     "statusCategory": {
+      "key": "indeterminate"
+     }
+    },
+    "project": {
+     "key": "PAY",
+     "name": "Payments"
+    },
+    "issuetype": {
+     "name": "Bug"
+    },
+    "priority": {
+     "name": "High"
+    },
+    "assignee": {
+     "accountId": "sample-1",
+     "displayName": "Aidan Kerr",
+     "active": true
+    },
+    "reporter": {
+     "accountId": "sample-2",
+     "displayName": "Leila Nasser",
+     "active": true
+    },
+    "components": [
+     {
+      "name": "Receipts"
+     }
+    ],
+    "labels": [],
+    "fixVersions": [],
+    "created": "2026-12-13T10:55:00.000+0000",
+    "updated": "2026-12-22T10:55:00.000+0000",
+    "customfield_10020": [
+     {
+      "id": 31,
+      "name": "Payments 31",
+      "state": "active"
+     }
+    ],
+    "description": {
+     "type": "doc",
+     "version": 1,
+     "content": [
+      {
+       "type": "paragraph",
+       "content": [
+        {
+         "type": "text",
+         "text": "When our server answers slowly, the same receipt is sent two or three times. Remember which events were handled."
+        }
+       ]
+      }
+     ]
+    },
+    "comment": {
+     "comments": [],
+     "total": 0
+    },
+    "worklog": {
+     "worklogs": [],
+     "total": 0
+    }
+   },
+   "changelog": {
+    "total": 1,
+    "histories": [
+     {
+      "author": {
+       "accountId": "sample-2",
+       "displayName": "Leila Nasser",
+       "active": true
+      },
+      "created": "2026-12-22T00:55:00.000+0000",
+      "items": [
+       {
+        "field": "assignee",
+        "fromString": null,
+        "toString": "Aidan Kerr"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "30007",
+   "key": "PAY-2411",
+   "fields": {
+    "summary": "CSV export drops the last row",
+    "status": {
+     "id": "1",
+     "name": "To do",
+     "statusCategory": {
+      "key": "new"
+     }
+    },
+    "project": {
+     "key": "PAY",
+     "name": "Payments"
+    },
+    "issuetype": {
+     "name": "Task"
+    },
+    "priority": {
+     "name": "Medium"
+    },
+    "assignee": {
+     "accountId": "sample-3",
+     "displayName": "Jon Tan",
+     "active": true
+    },
+    "reporter": {
+     "accountId": "sample-0",
+     "displayName": "Mara Roth",
+     "active": true
+    },
+    "components": [
+     {
+      "name": "Reports"
+     }
+    ],
+    "labels": [],
+    "fixVersions": [],
+    "created": "2026-12-12T10:35:00.000+0000",
+    "updated": "2026-12-22T10:35:00.000+0000",
+    "customfield_10020": [
+     {
+      "id": 31,
+      "name": "Payments 31",
+      "state": "active"
+     }
+    ],
+    "description": {
+     "type": "doc",
+     "version": 1,
+     "content": [
+      {
+       "type": "paragraph",
+       "content": [
+        {
+         "type": "text",
+         "text": "An export with more than 1,000 rows misses the last one. The file is closed before the final row is written."
+        }
+       ]
+      }
+     ]
+    },
+    "comment": {
+     "comments": [],
+     "total": 0
+    },
+    "worklog": {
+     "worklogs": [],
+     "total": 0
+    }
+   },
+   "changelog": {
+    "total": 1,
+    "histories": [
+     {
+      "author": {
+       "accountId": "sample-0",
+       "displayName": "Mara Roth",
+       "active": true
+      },
+      "created": "2026-12-22T00:35:00.000+0000",
+      "items": [
+       {
+        "field": "assignee",
+        "fromString": null,
+        "toString": "Jon Tan"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "30008",
+   "key": "PAY-2410",
+   "fields": {
+    "summary": "Skip archived items in bulk edits",
+    "status": {
+     "id": "4",
+     "name": "Done",
+     "statusCategory": {
+      "key": "done"
+     }
+    },
+    "project": {
+     "key": "PAY",
+     "name": "Payments"
+    },
+    "issuetype": {
+     "name": "Task"
+    },
+    "priority": {
+     "name": "Low"
+    },
+    "assignee": {
+     "accountId": "sample-4",
+     "displayName": "Sam Bell",
+     "active": true
+    },
+    "reporter": {
+     "accountId": "sample-0",
+     "displayName": "Mara Roth",
+     "active": true
+    },
+    "components": [
+     {
+      "name": "Platform"
+     }
+    ],
+    "labels": [],
+    "fixVersions": [],
+    "created": "2026-12-11T09:50:00.000+0000",
+    "updated": "2026-12-22T09:50:00.000+0000",
+    "customfield_10020": [
+     {
+      "id": 31,
+      "name": "Payments 31",
+      "state": "active"
+     }
+    ],
+    "description": {
+     "type": "doc",
+     "version": 1,
+     "content": [
+      {
+       "type": "paragraph",
+       "content": [
+        {
+         "type": "text",
+         "text": "Bulk edits also change archived items. Skip them and say how many were skipped."
+        }
+       ]
+      }
+     ]
+    },
+    "comment": {
+     "comments": [],
+     "total": 0
+    },
+    "worklog": {
+     "worklogs": [],
+     "total": 0
+    }
+   },
+   "changelog": {
+    "total": 1,
+    "histories": [
+     {
+      "author": {
+       "accountId": "sample-0",
+       "displayName": "Mara Roth",
+       "active": true
+      },
+      "created": "2026-12-21T23:50:00.000+0000",
+      "items": [
+       {
+        "field": "assignee",
+        "fromString": null,
+        "toString": "Sam Bell"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "30009",
+   "key": "PAY-2409",
+   "fields": {
+    "summary": "Correct the VAT rate for Ireland",
+    "status": {
+     "id": "3",
+     "name": "In review",
+     "statusCategory": {
+      "key": "indeterminate"
+     }
+    },
+    "project": {
+     "key": "PAY",
+     "name": "Payments"
+    },
+    "issuetype": {
+     "name": "Bug"
+    },
+    "priority": {
+     "name": "High"
+    },
+    "assignee": {
+     "accountId": "sample-2",
+     "displayName": "Leila Nasser",
+     "active": true
+    },
+    "reporter": {
+     "accountId": "sample-1",
+     "displayName": "Aidan Kerr",
+     "active": true
+    },
+    "components": [
+     {
+      "name": "Tax"
+     }
+    ],
+    "labels": [],
+    "fixVersions": [],
+    "created": "2026-12-10T08:50:00.000+0000",
+    "updated": "2026-12-22T08:50:00.000+0000",
+    "customfield_10020": [
+     {
+      "id": 31,
+      "name": "Payments 31",
+      "state": "active"
+     }
+    ],
+    "description": {
+     "type": "doc",
+     "version": 1,
+     "content": [
+      {
+       "type": "paragraph",
+       "content": [
+        {
+         "type": "text",
+         "text": "Food orders to Ireland use the standard rate. They should use the zero rate."
+        }
+       ]
+      }
+     ]
+    },
+    "comment": {
+     "comments": [],
+     "total": 0
+    },
+    "worklog": {
+     "worklogs": [],
+     "total": 0
+    }
+   },
+   "changelog": {
+    "total": 1,
+    "histories": [
+     {
+      "author": {
+       "accountId": "sample-1",
+       "displayName": "Aidan Kerr",
+       "active": true
+      },
+      "created": "2026-12-21T22:50:00.000+0000",
+      "items": [
+       {
+        "field": "assignee",
+        "fromString": null,
+        "toString": "Leila Nasser"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "30010",
+   "key": "PAY-2408",
+   "fields": {
+    "summary": "Use local time in scheduled reports",
+    "status": {
+     "id": "1",
+     "name": "To do",
+     "statusCategory": {
+      "key": "new"
+     }
+    },
+    "project": {
+     "key": "PAY",
+     "name": "Payments"
+    },
+    "issuetype": {
+     "name": "Task"
+    },
+    "priority": {
+     "name": "Low"
+    },
+    "assignee": {
+     "accountId": "sample-0",
+     "displayName": "Mara Roth",
+     "active": true
+    },
+    "reporter": {
+     "accountId": "sample-0",
+     "displayName": "Mara Roth",
+     "active": true
+    },
+    "components": [
+     {
+      "name": "Reports"
+     }
+    ],
+    "labels": [],
+    "fixVersions": [],
+    "created": "2026-12-09T08:20:00.000+0000",
+    "updated": "2026-12-22T08:20:00.000+0000",
+    "customfield_10020": [
+     {
+      "id": 31,
+      "name": "Payments 31",
+      "state": "active"
+     }
+    ],
+    "description": {
+     "type": "doc",
+     "version": 1,
+     "content": [
+      {
+       "type": "paragraph",
+       "content": [
+        {
+         "type": "text",
+         "text": "Scheduled reports show times in UTC. Use the time zone of the person who made the report."
+        }
+       ]
+      }
+     ]
+    },
+    "comment": {
+     "comments": [],
+     "total": 0
+    },
+    "worklog": {
+     "worklogs": [],
+     "total": 0
+    }
+   },
+   "changelog": {
+    "total": 1,
+    "histories": [
+     {
+      "author": {
+       "accountId": "sample-0",
+       "displayName": "Mara Roth",
+       "active": true
+      },
+      "created": "2026-12-21T22:20:00.000+0000",
+      "items": [
+       {
+        "field": "assignee",
+        "fromString": null,
+        "toString": "Mara Roth"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "30011",
+   "key": "PAY-2407",
+   "fields": {
+    "summary": "Speed up the order history page",
+    "status": {
+     "id": "3",
+     "name": "In review",
+     "statusCategory": {
+      "key": "indeterminate"
+     }
+    },
+    "project": {
+     "key": "PAY",
+     "name": "Payments"
+    },
+    "issuetype": {
+     "name": "Task"
+    },
+    "priority": {
+     "name": "Medium"
+    },
+    "assignee": {
+     "accountId": "sample-1",
+     "displayName": "Aidan Kerr",
+     "active": true
+    },
+    "reporter": {
+     "accountId": "sample-0",
+     "displayName": "Mara Roth",
+     "active": true
+    },
+    "components": [
+     {
+      "name": "Checkout"
+     }
+    ],
+    "labels": [],
+    "fixVersions": [],
+    "created": "2026-12-08T07:50:00.000+0000",
+    "updated": "2026-12-22T07:50:00.000+0000",
+    "customfield_10020": [
+     {
+      "id": 31,
+      "name": "Payments 31",
+      "state": "active"
+     }
+    ],
+    "description": {
+     "type": "doc",
+     "version": 1,
+     "content": [
+      {
+       "type": "paragraph",
+       "content": [
+        {
+         "type": "text",
+         "text": "The page takes six seconds for customers with many orders. Load the first 50 and fetch the rest on demand."
+        }
+       ]
+      }
+     ]
+    },
+    "comment": {
+     "comments": [],
+     "total": 0
+    },
+    "worklog": {
+     "worklogs": [],
+     "total": 0
+    }
+   },
+   "changelog": {
+    "total": 1,
+    "histories": [
+     {
+      "author": {
+       "accountId": "sample-0",
+       "displayName": "Mara Roth",
+       "active": true
+      },
+      "created": "2026-12-21T21:50:00.000+0000",
+      "items": [
+       {
+        "field": "assignee",
+        "fromString": null,
+        "toString": "Aidan Kerr"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "30012",
+   "key": "PAY-2406",
+   "fields": {
+    "summary": "Add refund notes to receipts",
+    "status": {
+     "id": "4",
+     "name": "Done",
+     "statusCategory": {
+      "key": "done"
+     }
+    },
+    "project": {
+     "key": "PAY",
+     "name": "Payments"
+    },
+    "issuetype": {
+     "name": "Task"
+    },
+    "priority": {
+     "name": "Low"
+    },
+    "assignee": {
+     "accountId": "sample-2",
+     "displayName": "Leila Nasser",
+     "active": true
+    },
+    "reporter": {
+     "accountId": "sample-0",
+     "displayName": "Mara Roth",
+     "active": true
+    },
+    "components": [
+     {
+      "name": "Receipts"
+     }
+    ],
+    "labels": [],
+    "fixVersions": [],
+    "created": "2026-12-07T06:50:00.000+0000",
+    "updated": "2026-12-22T06:50:00.000+0000",
+    "customfield_10020": [
+     {
+      "id": 31,
+      "name": "Payments 31",
+      "state": "active"
+     }
+    ],
+    "description": {
+     "type": "doc",
+     "version": 1,
+     "content": [
+      {
+       "type": "paragraph",
+       "content": [
+        {
+         "type": "text",
+         "text": "Customers ask why they got money back. Show the note from the refund on the receipt."
+        }
+       ]
+      }
+     ]
+    },
+    "comment": {
+     "comments": [],
+     "total": 0
+    },
+    "worklog": {
+     "worklogs": [],
+     "total": 0
+    }
+   },
+   "changelog": {
+    "total": 1,
+    "histories": [
+     {
+      "author": {
+       "accountId": "sample-0",
+       "displayName": "Mara Roth",
+       "active": true
+      },
+      "created": "2026-12-21T20:50:00.000+0000",
+      "items": [
+       {
+        "field": "assignee",
+        "fromString": null,
+        "toString": "Leila Nasser"
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ]
+}

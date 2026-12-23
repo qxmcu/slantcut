@@ -1,0 +1,70 @@
+{
+  "type": "doc",
+  "version": 1,
+  "content": [
+    {
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "Ready "
+        },
+        {
+          "type": "emoji",
+          "attrs": {
+            "shortName": ":slight_smile:",
+            "id": "1f642",
+            "text": "🙂"
+          }
+        },
+        {
+          "type": "text",
+          "text": " by "
+        },
+        {
+          "type": "date",
+          "attrs": {
+            "timestamp": "1799107200000"
+          }
+        },
+        {
+          "type": "text",
+          "text": " "
+        },
+        {
+          "type": "status",
+          "attrs": {
+            "text": "IN REVIEW",
+            "color": "yellow",
+            "localId": "00000000-0000-4000-8000-000000000006"
+          }
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "status",
+          "attrs": {
+            "text": "DONE",
+            "color": "green",
+            "localId": "00000000-0000-4000-8000-000000000007"
+          }
+        },
+        {
+          "type": "text",
+          "text": " "
+        },
+        {
+          "type": "emoji",
+          "attrs": {
+            "shortName": ":white_check_mark:",
+            "id": "2705",
+            "text": "✅"
+          }
+        }
+      ]
+    }
+  ]
+}

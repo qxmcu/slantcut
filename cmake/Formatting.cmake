@@ -5,7 +5,8 @@ find_program(CLANG_FORMAT clang-format
 if(CLANG_FORMAT)
     file(GLOB_RECURSE formatted_files CONFIGURE_DEPENDS
         "${PROJECT_SOURCE_DIR}/app/*.cpp" "${PROJECT_SOURCE_DIR}/app/*.h"
-        "${PROJECT_SOURCE_DIR}/tests/*.cpp" "${PROJECT_SOURCE_DIR}/tests/*.h")
+        "${PROJECT_SOURCE_DIR}/tests/*.cpp" "${PROJECT_SOURCE_DIR}/tests/*.h"
+        "${PROJECT_SOURCE_DIR}/tools/fake-jira/*.cpp" "${PROJECT_SOURCE_DIR}/tools/fake-jira/*.h")
     add_custom_target(format
         COMMAND "${CLANG_FORMAT}" -i ${formatted_files} VERBATIM)
     add_custom_target(format-check
