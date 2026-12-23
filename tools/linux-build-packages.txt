@@ -1,8 +1,10 @@
 # Ubuntu 22.04 packages needed to build, test and package Slantcut.
 build-essential
 curl
+dbus
 desktop-file-utils
 file
+gnome-keyring
 libdbus-1-3
 libegl1
 libfontconfig1
