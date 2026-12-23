@@ -22,9 +22,10 @@ libxcb-shm0
 libxcb-sync1
 libxcb-xfixes0
 
-# Only for the check: virtual screens and screenshots.
+# Only for the check: virtual screens, screenshots and measurements.
 imagemagick
 weston
 procps
+python3-minimal
 xdotool
 xvfb

@@ -27,6 +27,10 @@ public:
     void saveComment(const QString& ticket, const Comment& base, const QJsonObject& body,
                      QObject* receiver, std::function<void(const SaveCommentReply&)> done) override;
 
+    bool isOnThisComputer() const override
+    {
+        return true;
+    }
     TicketEditing* editing() override
     {
         return this;

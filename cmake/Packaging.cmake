@@ -5,12 +5,15 @@ install(TARGETS slantcut
     BUNDLE DESTINATION .
     RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
 
+# Saved tickets use SQLite. The other plugins are for database servers.
+set(unused_plugins qsqlibase qsqlmimer qsqlmysql qsqloci qsqlodbc qsqlpsql)
 set(deploy_options NO_TRANSLATIONS)
 
 if(WIN32)
     # Put the Microsoft runtime next to the app. Qt would only add its separate installer.
     include(InstallRequiredSystemLibraries)
     list(APPEND deploy_options NO_COMPILER_RUNTIME
+        EXCLUDE_PLUGINS ${unused_plugins}
         DEPLOY_TOOL_OPTIONS --no-system-d3d-compiler --no-system-dxc-compiler --no-opengl-sw)
 elseif(UNIX AND NOT APPLE)
     # Qt needs these, but desktops do not always have them. Everything else from the
@@ -20,6 +23,7 @@ elseif(UNIX AND NOT APPLE)
         INCLUDE_PLUGINS qwayland
         # These are for devices without a desktop.
         EXCLUDE_PLUGIN_TYPES egldeviceintegrations generic
+        EXCLUDE_PLUGINS ${unused_plugins}
         POST_INCLUDE_REGEXES
             "/libxcb-(cursor|icccm|image|keysyms|render-util|util|xkb)[.]so"
             "/libxkbcommon(-x11)?[.]so"

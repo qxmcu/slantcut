@@ -63,7 +63,12 @@ jobs:
         run: |
           cmake --install build/linux
           tools/ci/package-linux.sh dist/Slantcut-linux-x64.AppImage
+          build/linux/tools/saved-tickets/make-saved-tickets saved-tickets 10000
           ls -l dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: saved-tickets
+          path: saved-tickets
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Slantcut-linux-x64
@@ -87,6 +92,10 @@ jobs:
         with:
           name: Slantcut-linux-x64
           path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: saved-tickets
+          path: saved-tickets
       - run: chmod +x dist/Slantcut-linux-x64.AppImage
       - name: Start on X11
         run: tools/ci/with-linux-display.sh x11 tools/ci/check-linux-app.sh dist/Slantcut-linux-x64.AppImage linux-x11.png
@@ -94,6 +103,17 @@ jobs:
         run: tools/ci/with-linux-display.sh wayland tools/ci/check-linux-app.sh dist/Slantcut-linux-x64.AppImage linux-wayland.png
       - name: Start on Wayland with no X11 server
         run: tools/ci/with-linux-display.sh wayland-only tools/ci/check-linux-app.sh dist/Slantcut-linux-x64.AppImage
+      - name: Measure on X11
+        run: >-
+          tools/ci/with-linux-display.sh x11 python3 tools/ci/measure_app.py
+          --app dist/Slantcut-linux-x64.AppImage --package dist/Slantcut-linux-x64.AppImage
+          --data saved-tickets
+      - name: Measure on Wayland
+        if: always()
+        run: >-
+          tools/ci/with-linux-display.sh wayland python3 tools/ci/measure_app.py
+          --app dist/Slantcut-linux-x64.AppImage --package dist/Slantcut-linux-x64.AppImage
+          --data saved-tickets
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -143,8 +163,12 @@ jobs:
           ls -l dist
       - name: Start the packaged app
         run: tools/ci/check-macos-app.sh dist/Slantcut-macos-universal.zip macos-${{ matrix.id }}.png
+      - name: Measure the packaged app
+        run: |
+          build/macos/tools/saved-tickets/make-saved-tickets saved-tickets 10000
+          python tools/ci/measure_app.py --app dist/macos/Slantcut.app/Contents/MacOS/Slantcut --package dist/macos/Slantcut.app --data saved-tickets
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: matrix.id == 'arm64'
+        if: always() && matrix.id == 'arm64'
         with:
           name: Slantcut-macos-universal
           path: dist/Slantcut-macos-universal.zip
@@ -211,7 +235,13 @@ jobs:
       - name: Start the packaged app
         shell: pwsh
         run: tools/ci/check-windows-app.ps1 -App dist/windows/bin/slantcut.exe -Screenshot windows.png
+      - name: Measure the packaged app
+        run: |
+          set PATH=%USERPROFILE%\Qt\%QT_VERSION%\msvc2022_64\bin;%PATH%
+          build\windows\tools\saved-tickets\make-saved-tickets saved-tickets 10000 || exit /b
+          python tools/ci/measure_app.py --app dist/windows/bin/slantcut.exe --package dist/windows --data saved-tickets
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
         with:
           name: Slantcut-windows-x64
           path: dist/windows

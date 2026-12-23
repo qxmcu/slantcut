@@ -26,6 +26,8 @@ using namespace Qt::StringLiterals;
 namespace
 {
 constexpr std::chrono::milliseconds searchPause(200);
+// More than anyone reads. Typing another letter finds a ticket sooner than scrolling does.
+constexpr qsizetype mostResults = 100;
 
 // Other kinds of address could start programs on this computer.
 bool isSafe(const QUrl& link)
@@ -575,6 +577,8 @@ void MainWindow::showSearch()
         // Tickets that are already here show at once. The rest follow from Jira.
         found->tickets.clear();
         for (const TicketSummary& ticket : m_list->tickets()) {
+            if (found->tickets.size() == mostResults)
+                break;
             if ((ticket.key + u' ' + ticket.title).contains(words, Qt::CaseInsensitive))
                 found->tickets.append(ticket);
         }
@@ -585,7 +589,7 @@ void MainWindow::showSearch()
     };
     auto* pause = new QTimer(popup);
     pause->setSingleShot(true);
-    pause->setInterval(searchPause);
+    pause->setInterval(m_source->isOnThisComputer() ? std::chrono::milliseconds(0) : searchPause);
     connect(input, &QLineEdit::textChanged, popup, [=] {
         search();
         pause->start();
@@ -602,6 +606,8 @@ void MainWindow::showSearch()
                                    if (reply.error)
                                        found->problem = reply.error.message;
                                    for (const TicketSummary& ticket : reply.tickets) {
+                                       if (found->tickets.size() == mostResults)
+                                           break;
                                        if (std::ranges::none_of(found->tickets, [&](const auto& t) {
                                                return t.key == ticket.key;
                                            }))

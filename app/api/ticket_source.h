@@ -111,6 +111,11 @@ public:
                              QObject* receiver,
                              std::function<void(const SaveCommentReply&)> done) = 0;
 
+    // Answers at once, so there is no reason to wait until the user stops typing.
+    virtual bool isOnThisComputer() const
+    {
+        return false;
+    }
     // Null when changes are made in Jira.
     virtual TicketEditing* editing()
     {

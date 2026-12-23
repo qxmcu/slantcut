@@ -1,6 +1,7 @@
 #include "ui/ticket_list_model.h"
 
 #include <QLocale>
+#include <algorithm>
 
 using namespace Qt::StringLiterals;
 
@@ -77,8 +78,35 @@ void TicketListFilter::setStatus(const QString& name)
 
 bool TicketListFilter::filterAcceptsRow(int row, const QModelIndex& parent) const
 {
-    if (m_status.isEmpty())
-        return true;
-    const QModelIndex index = sourceModel()->index(row, 0, parent);
-    return index.data(TicketListModel::TicketRole).value<TicketSummary>().status == m_status;
+    return !parent.isValid() && (m_status.isEmpty() || ticket(row).status == m_status);
+}
+
+const TicketSummary& TicketListFilter::ticket(int row) const
+{
+    return static_cast<const TicketListModel*>(sourceModel())->tickets()[row];
+}
+
+// Read from the tickets themselves. Asking the model for every value takes much longer.
+bool TicketListFilter::lessThan(const QModelIndex& left, const QModelIndex& right) const
+{
+    const TicketSummary& a = ticket(left.row());
+    const TicketSummary& b = ticket(right.row());
+    switch (sortRole()) {
+    case TicketListModel::UpdatedRole:
+        return a.updated < b.updated;
+    case TicketListModel::CreatedRole:
+        return a.created < b.created;
+    default:
+        return QSortFilterProxyModel::lessThan(left, right);
+    }
+}
+
+QModelIndex TicketListFilter::find(const QString& key) const
+{
+    const QList<TicketSummary>& tickets =
+        static_cast<const TicketListModel*>(sourceModel())->tickets();
+    const auto found = std::ranges::find(tickets, key, &TicketSummary::key);
+    if (key.isEmpty() || found == tickets.end())
+        return {};
+    return mapFromSource(sourceModel()->index(int(found - tickets.begin()), 0));
 }

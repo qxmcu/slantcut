@@ -3,9 +3,11 @@ qt_add_library(slantcut_core STATIC
     core/adf_document.h
     core/ticket.cpp
     core/ticket.h
+    core/ticket_store.cpp
+    core/ticket_store.h
 )
 target_include_directories(slantcut_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(slantcut_core PUBLIC Qt6::Core PRIVATE slantcut_options)
+target_link_libraries(slantcut_core PUBLIC Qt6::Sql PRIVATE slantcut_options)
 
 qt_add_library(slantcut_api STATIC
     api/jira_client.cpp
@@ -14,6 +16,8 @@ qt_add_library(slantcut_api STATIC
     api/jira_error.h
     api/sample_source.cpp
     api/sample_source.h
+    api/saved_source.cpp
+    api/saved_source.h
     api/ticket_source.h
 )
 target_link_libraries(slantcut_api PUBLIC slantcut_core Qt6::Network PRIVATE slantcut_options)

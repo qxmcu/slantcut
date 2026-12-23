@@ -202,14 +202,11 @@ void TicketListPane::move(int rows)
 
 bool TicketListPane::select(const QString& key)
 {
-    for (int i = 0; i < m_filter->rowCount(); ++i) {
-        const QModelIndex index = m_filter->index(i, 0);
-        if (index.data(TicketListModel::KeyRole).toString() != key)
-            continue;
-        m_list->setCurrentIndex(index);
-        return true;
-    }
-    return false;
+    const QModelIndex index = m_filter->find(key);
+    if (!index.isValid())
+        return false;
+    m_list->setCurrentIndex(index);
+    return true;
 }
 
 void TicketListPane::selectNone()

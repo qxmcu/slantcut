@@ -38,6 +38,8 @@ class TicketListFilter : public QSortFilterProxyModel
 public:
     explicit TicketListFilter(QObject* parent = nullptr);
 
+    // An invalid index when the ticket is not in the list.
+    QModelIndex find(const QString& key) const;
     // An empty name shows every status.
     void setStatus(const QString& name);
     QString status() const
@@ -47,7 +49,10 @@ public:
 
 protected:
     bool filterAcceptsRow(int row, const QModelIndex& parent) const override;
+    bool lessThan(const QModelIndex& left, const QModelIndex& right) const override;
 
 private:
+    const TicketSummary& ticket(int row) const;
+
     QString m_status;
 };
