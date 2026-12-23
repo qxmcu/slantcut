@@ -71,7 +71,7 @@ private:
     void showField(TicketEditing::Field field, const QString& current);
     void showEntries(const QString& title, const QList<std::pair<QString, QString>>& entries,
                      bool hasMore);
-    void showNeedsJira(const QString& name);
+    void showNeedsJira(const QString& name, const QString& text);
     // Single keys must not reach the window while a popup is open.
     void open(Popup* popup, QWidget* focus);
 

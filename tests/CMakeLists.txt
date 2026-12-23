@@ -28,3 +28,7 @@ slantcut_add_test(unit/ticket_view_test slantcut_ui fake_jira)
 slantcut_add_test(ui/main_screen_test slantcut_ui fake_jira)
 slantcut_add_test(ui/sample_screen_test slantcut_ui)
 slantcut_add_test(speed/speed_test slantcut_ui saved_tickets fake_jira)
+
+# The longest time for one frame of a scroll, in milliseconds. A Mac reads the picture of a window
+# back slowly, so there it only has to keep up with a screen that shows 60 pictures a second.
+target_compile_definitions(speed_test PRIVATE SLANTCUT_FRAME_LIMIT=$<IF:$<PLATFORM_ID:Darwin>,16.7,8.0>)

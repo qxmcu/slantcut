@@ -309,7 +309,7 @@ void SampleScreenTest::pagesInJiraOfferToConnect()
     for (const QString& page : {u"Backlog"_s, u"Reports"_s}) {
         QVERIFY(click(page));
         QTRY_VERIFY(popup());
-        QVERIFY(isShown(u"This opens in Jira"_s));
+        QVERIFY(isShown(u"Connect Jira to open %1."_s.arg(page)));
         if (page == u"Backlog") {
             QVERIFY(click(u"Close"_s));
             QTRY_VERIFY(!popup());
@@ -440,6 +440,10 @@ void SampleScreenTest::takesScreenshots()
         QTRY_VERIFY(!popup());
         run(u"Settings"_s);
     });
+    popup()->close();
+    QTRY_VERIFY(!popup());
+    QVERIFY(click(u"Reports"_s));
+    save(u"Reports"_s);
 
     m_window = std::make_unique<MainWindow>();
     m_window->show();

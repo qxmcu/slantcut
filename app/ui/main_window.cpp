@@ -91,12 +91,12 @@ void MainWindow::addActions()
             !m_ticket->key().isEmpty() && !address.isEmpty())
             QDesktopServices::openUrl(address);
         else
-            showNeedsJira(tr("Open ticket in Jira"));
+            showNeedsJira(tr("Open ticket in Jira"), tr("Connect Jira to open this ticket."));
     });
     QAction* copy = addCommand(tr("Copy link to ticket"), {}, [this] {
         const QUrl address = m_ticket->address();
         if (m_ticket->key().isEmpty() || address.isEmpty()) {
-            showNeedsJira(tr("Copy link to ticket"));
+            showNeedsJira(tr("Copy link to ticket"), tr("Connect Jira to copy a link to it."));
             return;
         }
         QGuiApplication::clipboard()->setText(address.toString());
@@ -418,7 +418,7 @@ QString MainWindow::jiraPath(const Page& page, int board)
 void MainWindow::openJiraPage(const Page& page)
 {
     if (m_site.isEmpty()) {
-        showNeedsJira(page.name);
+        showNeedsJira(page.name, tr("Connect Jira to open %1.").arg(page.name));
         return;
     }
     m_notice->show(tr("Opening %1 in Jira").arg(page.name));
@@ -782,12 +782,11 @@ void MainWindow::showEntries(const QString& title,
     open(popup, close);
 }
 
-void MainWindow::showNeedsJira(const QString& name)
+void MainWindow::showNeedsJira(const QString& name, const QString& text)
 {
     auto* popup = new Popup(name, m_content);
     popup->addTitle(name);
-    popup->addText(tr("This opens in Jira. The sample tickets are only on this computer, so there "
-                      "is no page to open yet."));
+    popup->addText(text);
     Button* connectJira = Button::primary(tr("Connect Jira"), {}, popup);
     Button* close = Button::plain(tr("Close"), popup);
     popup->addButtons({connectJira, close});

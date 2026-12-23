@@ -25,6 +25,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <algorithm>
+#include <ctime>
 
 using namespace Qt::StringLiterals;
 
@@ -52,8 +53,10 @@ struct Times {
     }
     void report(const char* what) const
     {
-        qInfo("%s: median %.1f ms, 99%% within %.1f ms, slowest %.1f ms, %lld measured", what,
-              share(0.5), share(0.99), sorted.last(), qint64(sorted.size()));
+        qInfo("%s: median %.1f ms, 99%% within %.1f ms, slowest %.1f ms, %lld measured, "
+              "%.1f%% under 8 ms, %.1f%% under 16.7 ms",
+              what, share(0.5), share(0.99), sorted.last(), qint64(sorted.size()), underLimit(8),
+              underLimit(16.7));
     }
 };
 
@@ -61,6 +64,29 @@ double since(const QElapsedTimer& start)
 {
     return double(start.nsecsElapsed()) / 1e6;
 }
+
+// Times one frame. A slow one is written down with the processor time the app used in it. When that
+// is short, the computer was busy with something else.
+class Frame
+{
+public:
+    Frame() : m_before(std::clock())
+    {
+        m_time.start();
+    }
+    double end(int number) const
+    {
+        const double took = since(m_time);
+        if (took >= 16.7)
+            qInfo("Frame %d took %.1f ms, the app worked for %.1f ms", number, took,
+                  1000.0 * double(std::clock() - m_before) / CLOCKS_PER_SEC);
+        return took;
+    }
+
+private:
+    std::clock_t m_before;
+    QElapsedTimer m_time;
+};
 
 // Sees every time a widget is drawn.
 class PaintWatch : public QObject
@@ -252,11 +278,10 @@ Times SpeedTest::scroll(QScrollBar* bar, int step, int frames) const
         if (bar->value() + step > bar->maximum())
             bar->setValue(0);
         QCoreApplication::processEvents();
-        QElapsedTimer start;
-        start.start();
+        const Frame frame;
         bar->setValue(bar->value() + step);
         drawFrame();
-        times.append(since(start));
+        times.append(frame.end(i));
     }
     return Times(times);
 }
@@ -267,7 +292,7 @@ void SpeedTest::scrollsTheList()
     QCOMPARE_GT(view->verticalScrollBar()->maximum(), 500000);
     const Times times = scroll(view->verticalScrollBar(), 97, 1000);
     times.report("Scrolling 10,000 tickets");
-    QCOMPARE_GE(times.underLimit(8), 99);
+    QCOMPARE_GE(times.underLimit(SLANTCUT_FRAME_LIMIT), 99);
 }
 
 void SpeedTest::scrollsALongTicket()
@@ -278,7 +303,7 @@ void SpeedTest::scrollsALongTicket()
     QTest::qWait(200);
     const Times times = scroll(area->verticalScrollBar(), 97, 1000);
     times.report("Scrolling a long ticket");
-    QCOMPARE_GE(times.underLimit(8), 99);
+    QCOMPARE_GE(times.underLimit(SLANTCUT_FRAME_LIMIT), 99);
 }
 
 void SpeedTest::scrollsABoard()
@@ -288,7 +313,7 @@ void SpeedTest::scrollsABoard()
     QCOMPARE_GT(area->verticalScrollBar()->maximum(), 5000);
     const Times times = scroll(area->verticalScrollBar(), 97, 1000);
     times.report("Scrolling a board with 500 tickets");
-    QCOMPARE_GE(times.underLimit(8), 99);
+    QCOMPARE_GE(times.underLimit(SLANTCUT_FRAME_LIMIT), 99);
 }
 
 void SpeedTest::opensASavedTicket()
@@ -441,14 +466,13 @@ void SpeedTest::dragsTheEdgeOfTheList()
         QTest::mousePress(edge, Qt::LeftButton, {}, edge->rect().center());
         for (int i = 0; i < 200; ++i) {
             const QPoint place = middle + QPoint(-(i < 100 ? i : 200 - i), 0);
-            QElapsedTimer start;
-            start.start();
+            const Frame frame;
             QMouseEvent move(QEvent::MouseMove, edge->mapFromParent(place),
                              edge->parentWidget()->mapToGlobal(place), Qt::NoButton, Qt::LeftButton,
                              Qt::NoModifier);
             QCoreApplication::sendEvent(edge, &move);
             drawFrame();
-            times.append(since(start));
+            times.append(frame.end(i));
         }
         QTest::mouseRelease(edge, Qt::LeftButton);
         const Times all(times);
