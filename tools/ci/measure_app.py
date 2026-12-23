@@ -32,7 +32,7 @@ LIMITS = {"Repeat launch": (300, 500, "ms"), "First launch": (800, None, "ms"),
 if SYSTEM == "Darwin":
     # A real Mac has to start the app within 500 ms. The Macs of CI are slow virtual machines, so
     # there the limit is the slowest median of 13 or more of them and a quarter more.
-    slowest = {"arm64": 800, "x86_64": 1750}[platform.machine()] if "CI" in os.environ else 500
+    slowest = {"arm64": 800, "x86_64": 2100}[platform.machine()] if "CI" in os.environ else 500
     LIMITS["Repeat launch"] = (500, slowest, "ms")
 
 
