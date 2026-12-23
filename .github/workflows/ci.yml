@@ -128,8 +128,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: Apple Silicon, runner: macos-15, id: arm64, file: Slantcut-macos-apple-silicon }
-          - { name: Intel, runner: macos-15-intel, id: x64, file: Slantcut-macos-intel }
+          - { name: Apple Silicon, runner: macos-15, id: arm64, file: Slantcut-macos-apple-silicon, frames: 99 }
+          - { name: Intel, runner: macos-15-intel, id: x64, file: Slantcut-macos-intel, frames: 90 }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 40
     env:
@@ -157,7 +157,14 @@ jobs:
           cmake --preset macos
           cmake --build --preset macos
       - name: Test
+        env:
+          # Typical results on the Intel Macs of CI were 93.8% to 100%, so less than 90% is a real
+          # slowdown. Between 90% and 99% is a warning there.
+          SLANTCUT_LOWEST_FRAME_SHARE: ${{ matrix.frames }}
         run: ctest --preset macos
+      - name: Warn about slow frames
+        if: "!cancelled()"
+        run: sed -n 's/^.*Slow frames\. /::warning title=Slow frames::/p' build/macos/Testing/Temporary/LastTest.log
       - name: Package
         if: "!cancelled()"
         run: |
