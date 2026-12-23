@@ -1,4 +1,5 @@
 #include "api/saved_source.h"
+#include "platform/window_icon.h"
 #include "ui/main_window.h"
 #include "ui/ticket_list_pane.h"
 #include "ui/ticket_view.h"
@@ -68,6 +69,8 @@ int main(int argc, char* argv[])
     // Wayland uses this to match the window with its menu entry and icon.
     QGuiApplication::setDesktopFileName(u"io.github.qxmcu.slantcut"_s);
 
+    setWindowIcon();
+
     QCommandLineParser parser;
     const QCommandLineOption folderOption(
         u"data-folder"_s,
@@ -89,6 +92,8 @@ int main(int argc, char* argv[])
     MainWindow window(saved.get(), QSettings().value("site"_L1).toUrl());
     if (startLog().isDebugEnabled())
         measureStart(window);
+    if (!QSettings().contains("window"_L1))
+        window.resize(MainWindow::firstSize(window.screen()->availableSize()));
     window.show();
     return QApplication::exec();
 }

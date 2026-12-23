@@ -28,6 +28,9 @@ public:
                         QWidget* parent = nullptr);
     ~MainWindow() override;
 
+    // How large the window is when it opens for the first time.
+    static QSize firstSize(const QSize& screen);
+
     enum class Theme { System, Light, Dark };
     void setTheme(Theme theme);
     void openPage(const Page& page);

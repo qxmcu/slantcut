@@ -114,6 +114,8 @@ QFont codeFont();
 
 inline constexpr int windowWidth = 1440;
 inline constexpr int windowHeight = 960;
+// The most of a small screen that the first window takes, which leaves room for its title bar.
+inline constexpr qreal screenShare = 0.94;
 inline constexpr int smallestWidth = 760;
 inline constexpr int smallestHeight = 480;
 // Below these widths the navigation narrows, then opens over the page.

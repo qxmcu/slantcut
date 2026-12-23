@@ -106,13 +106,24 @@ qt_add_resources(slantcut_api slantcut_samples PREFIX "/" BASE resources FILES
     resources/sample-tickets.json
 )
 
-qt_add_executable(slantcut main.cpp)
-target_link_libraries(slantcut PRIVATE slantcut_ui slantcut_options)
+qt_add_executable(slantcut main.cpp platform/window_icon.h)
+if(WIN32)
+    target_sources(slantcut PRIVATE
+        platform/window_icon_in_program.cpp "${PROJECT_SOURCE_DIR}/packaging/windows/slantcut.rc")
+elseif(APPLE)
+    set(mac_icon "${PROJECT_SOURCE_DIR}/packaging/macos/Slantcut.icns")
+    target_sources(slantcut PRIVATE platform/window_icon_in_program.cpp "${mac_icon}")
+    set_source_files_properties("${mac_icon}" PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+else()
+    target_sources(slantcut PRIVATE platform/window_icon_linux.cpp)
+endif()
+target_link_libraries(slantcut PRIVATE slantcut_ui Qt6::Svg slantcut_options)
 target_compile_definitions(slantcut PRIVATE SLANTCUT_VERSION="${PROJECT_VERSION}")
 set_target_properties(slantcut PROPERTIES
     WIN32_EXECUTABLE TRUE
     MACOSX_BUNDLE TRUE
     MACOSX_BUNDLE_BUNDLE_NAME "Slantcut"
+    MACOSX_BUNDLE_ICON_FILE "Slantcut.icns"
     MACOSX_BUNDLE_GUI_IDENTIFIER "io.github.qxmcu.slantcut"
     MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
     MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"

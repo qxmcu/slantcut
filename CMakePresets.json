@@ -13,7 +13,7 @@
     {
       "name": "macos",
       "inherits": "base",
-      "displayName": "macOS, universal",
+      "displayName": "macOS, for the processor of this Mac",
       "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Darwin" },
       "cacheVariables": { "CMAKE_PREFIX_PATH": "$env{HOME}/Qt/6.12.1/macos" }
     },

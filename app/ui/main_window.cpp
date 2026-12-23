@@ -912,6 +912,11 @@ void MainWindow::applyColors()
     }
 }
 
+QSize MainWindow::firstSize(const QSize& screen)
+{
+    return QSize(theme::windowWidth, theme::windowHeight).boundedTo(screen * theme::screenShare);
+}
+
 void MainWindow::restoreLayout()
 {
     const QSettings settings;
