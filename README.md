@@ -1,6 +1,6 @@
 # Slantcut
 
-A desktop client for Jira Cloud on Windows, macOS and Linux. It is in early development and only opens an empty window so far.
+A desktop client for Jira Cloud on Windows, macOS and Linux. It is in early development. It can show sample tickets or tickets saved on this computer. Signing in to Jira is not possible yet.
 
 Slantcut is not made by or affiliated with Atlassian. Jira is a trademark of Atlassian.
 
@@ -47,8 +47,23 @@ ctest --preset macos
 
 Run `cmake --build --preset macos --target format` before committing.
 
+## Measure
+
+The app starts with saved tickets when its data folder holds some. This makes a folder with 10,000 made-up tickets and opens it:
+
+```bash
+cmake --build --preset macos --target saved-tickets-folder
+build/macos/app/Slantcut.app/Contents/MacOS/Slantcut --data-folder build/macos/saved-tickets
+```
+
+`tests/speed` measures scrolling, dragging, opening, searching and clicks. `tools/ci/measure_app.py` measures the start, memory and idle CPU of a packaged app, and `tools/ci/check_size.py` lists what takes up space in the download. CI runs all three and fails when a limit is broken.
+
+CI also tries one new round of random edits on every run. If it fails, the log names the round, and `SLANTCUT_EDIT_ROUND=<round> build/macos/tests/rich_text_editor_test randomEditsStayValidAndUndo` repeats it.
+
+The app icons come from `docs/logo.svg`. After changing it, run `build/macos/tools/app-icons/make-app-icons docs/logo.svg packaging`.
+
 ## Test builds
 
-Every CI run uploads a build for each system. They are not signed by a known publisher, so Windows and macOS will warn before opening them.
+Every CI run uploads a build for each system, with separate downloads for Apple Silicon and Intel Macs. They are not signed by a known publisher, so Windows and macOS will warn before opening them.
 
 On Linux, make the AppImage executable first with `chmod +x`. It expects the system to provide OpenGL, Fontconfig, FreeType, GLib, D-Bus and the basic X11 and Wayland libraries, which normal desktops have. The full list is in `tools/linux-check-packages.txt`.
